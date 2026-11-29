@@ -167,8 +167,10 @@ class ContactSampler:
 
         random_effects : bool, default=False
                 Whether to include individual-level random effects.
-                If True, multiplies contact intensities by Gamma(shape, rate) random variates
-                to model heterogeneity in individual contact behavior.
+                If True, each participant i gets one multiplier
+                gamma_i ~ Gamma(shape, rate), shared by all of their contact ages
+                and contact strata, so that y_ib ~ Poisson(m_ab * gamma_i). This
+                models heterogeneity in how many contacts individuals make.
 
         random_effects_shape : float, default=5.0
                 Shape parameter for Gamma distribution of random effects.
@@ -202,7 +204,8 @@ class ContactSampler:
                 "Overdispersion parameter 'odisp' must be provided for negative binomial model."
             )
 
-        self.df_part = df_part.copy()
+        # A unique index, used to look up each participant's random effect
+        self.df_part = df_part.reset_index(drop=True)
         self.cint_matrices = cint_matrices
         self.model = model
         self.odisp = odisp
@@ -375,6 +378,7 @@ class ContactSampler:
         rng: np.random.Generator,
         target_label: str = None,
         strat_col_name: str = None,
+        gamma_effects: NDArray | None = None,
     ) -> pd.DataFrame:
         """
         Generate contact counts for a single group of participants.
@@ -392,6 +396,10 @@ class ContactSampler:
                 If None, contacts are with general population (single or partial case)
         strat_col_name : str, optional
                 Name of stratification column for output (for full case only)
+        gamma_effects : NDArray, optional
+                Random effect of each participant in ``df_part`` (same order),
+                multiplying all of their contact intensities. None for no
+                random effects.
 
         Returns
         -------
@@ -407,14 +415,9 @@ class ContactSampler:
         # lambda_[i, j] = expected contacts from participant i to age group j
         lambda_ = cint_matrix[age_groups, :]
 
-        # Apply individual random effects if requested
-        if self.random_effects:
-            gamma_effects = rng.gamma(
-                shape=self.random_effects_shape,
-                scale=1.0 / self.random_effects_rate,
-                size=lambda_.shape,
-            )
-            lambda_ = lambda_ * gamma_effects
+        # Individual random effects: one multiplier per participant (row)
+        if gamma_effects is not None:
+            lambda_ = lambda_ * np.asarray(gamma_effects)[:, np.newaxis]
 
         # Sample contact counts
         if self.model == "poisson":
@@ -554,6 +557,23 @@ class ContactSampler:
         """
         rng = np.random.default_rng(seed)
 
+        # One random effect per participant, shared by all of their contact
+        # ages and contact strata
+        if self.random_effects:
+            gamma = pd.Series(
+                rng.gamma(
+                    shape=self.random_effects_shape,
+                    scale=1.0 / self.random_effects_rate,
+                    size=len(self.df_part),
+                ),
+                index=self.df_part.index,
+            )
+        else:
+            gamma = None
+
+        def gamma_of(df_sub: pd.DataFrame) -> NDArray | None:
+            return None if gamma is None else gamma.loc[df_sub.index].to_numpy()
+
         # Single population case
         if self.is_single_case:
             return self._generate_single(
@@ -562,6 +582,7 @@ class ContactSampler:
                 rng,
                 target_label=None,
                 strat_col_name=None,
+                gamma_effects=gamma_of(self.df_part),
             )
 
         # Partial case - stratified participants, contacts with general population
@@ -580,6 +601,7 @@ class ContactSampler:
                     rng,
                     target_label=None,
                     strat_col_name=None,
+                    gamma_effects=gamma_of(df_part_sub),
                 )
                 dfs.append(df_contacts)
 
@@ -606,6 +628,7 @@ class ContactSampler:
                     rng,
                     target_label=target_label,
                     strat_col_name=self.strat_column,
+                    gamma_effects=gamma_of(df_part_source),
                 )
 
                 dfs.append(df_contacts)
