@@ -9,7 +9,7 @@ boilerplate from ``_GenMix.py``, ``_Prem.py``, and ``_vdKassteele.py``.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, List, Optional
 
 
 class NumPyroBackend:
@@ -117,12 +117,21 @@ class NumPyroBackend:
         prng_key: Any,
         model: Callable,
         mcmc_result: Any,
+        num_samples: Optional[int] = None,
+        return_sites: Optional[List[str]] = None,
         **model_kwargs: Any,
     ) -> Dict[str, Any]:
         """Generate posterior predictive samples using MCMC posterior."""
         from .._numpyro import posterior_predictive_mcmc
 
-        return posterior_predictive_mcmc(prng_key, model, mcmc_result, **model_kwargs)
+        return posterior_predictive_mcmc(
+            prng_key,
+            model,
+            mcmc_result,
+            num_samples=num_samples,
+            return_sites=return_sites,
+            **model_kwargs,
+        )
 
     def posterior_predictive_svi(
         self,
@@ -131,6 +140,7 @@ class NumPyroBackend:
         guide: Callable,
         svi_result: Any,
         num_samples: int = 1000,
+        return_sites: Optional[List[str]] = None,
         **model_kwargs: Any,
     ) -> Dict[str, Any]:
         """Generate posterior predictive samples from the variational posterior."""
@@ -142,6 +152,7 @@ class NumPyroBackend:
             guide,
             svi_result.params,
             num_samples=num_samples,
+            return_sites=return_sites,
             **model_kwargs,
         )
 

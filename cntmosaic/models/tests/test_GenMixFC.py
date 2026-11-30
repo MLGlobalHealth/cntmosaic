@@ -1,3 +1,5 @@
+import numpy as np
+import pytest
 from jax.random import PRNGKey
 from numpyro.infer.autoguide import AutoNormal
 
@@ -52,3 +54,41 @@ class TestNumPyroInference:
         samples = model._mcmc_result.get_samples()
         assert "baseline" in samples
         assert samples["baseline"].shape[0] == 10
+
+
+class TestPosteriorPredictive:
+
+    @pytest.fixture
+    def fitted(self, partial_coarse_large_sample):
+        model = _build_model(partial_coarse_large_sample, "partial")
+        guide = AutoNormal(model.model)
+        model.run_inference_svi(PRNGKey(0), guide, num_steps=50, peak_lr=0.01)
+        return model
+
+    def test_svi_default_conditions_on_data(self, fitted):
+        out = fitted.posterior_predictive_svi(PRNGKey(1), num_samples=4)
+        assert np.array_equal(np.asarray(out["obs"][0]), np.asarray(fitted.y))
+
+    def test_svi_replicate_draws_new_data(self, fitted):
+        out = fitted.posterior_predictive_svi(
+            PRNGKey(1), num_samples=4, replicate=True, return_sites=["obs", "mu"]
+        )
+        assert set(out) == {"obs", "mu"}
+        n_cells = len(fitted.y)
+        assert out["obs"].shape == (4, n_cells)
+        assert out["mu"].shape == (4, n_cells)
+        assert not np.array_equal(np.asarray(out["obs"][0]), np.asarray(fitted.y))
+
+    def test_svi_replicate_rejects_quasi(self, fitted, monkeypatch):
+        monkeypatch.setattr(fitted, "likelihood", "quasipoisson")
+        with pytest.raises(ValueError, match="no sampler"):
+            fitted.posterior_predictive_svi(PRNGKey(1), num_samples=2, replicate=True)
+
+    def test_mcmc_replicate_thins_and_returns_sites(self, partial_coarse_large_sample):
+        model = _build_model(partial_coarse_large_sample, "partial")
+        model.run_inference_mcmc(PRNGKey(1), num_warmup=10, num_samples=10, num_chains=1)
+        out = model.posterior_predictive_mcmc(
+            PRNGKey(2), num_samples=5, return_sites=["obs", "mu"]
+        )
+        assert out["obs"].shape == (5, len(model.y))
+        assert out["mu"].shape == (5, len(model.y))

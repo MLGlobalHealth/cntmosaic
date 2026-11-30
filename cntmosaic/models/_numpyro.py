@@ -68,10 +68,17 @@ def posterior_predictive_mcmc(
     prng_key,
     model: callable,
     mcmc: MCMC,
+    num_samples: int | None = None,
+    return_sites: list[str] | None = None,
     **model_kwargs,
 ) -> dict[str, jax.Array]:
     samples = mcmc.get_samples()
-    predictive = Predictive(model, samples, parallel=True)
+    if num_samples is not None:
+        n_total = next(iter(samples.values())).shape[0]
+        if num_samples < n_total:
+            idx = jax.numpy.linspace(0, n_total - 1, num_samples).astype(int)
+            samples = {k: v[idx] for k, v in samples.items()}
+    predictive = Predictive(model, samples, parallel=True, return_sites=return_sites)
     return predictive(prng_key, **model_kwargs)
 
 
@@ -133,9 +140,16 @@ def posterior_predictive_svi(
     guide: callable,
     params: dict,
     num_samples: int = 2000,
+    return_sites: list[str] | None = None,
     **model_kwargs,
 ) -> dict[str, jax.Array]:
-    predictive = Predictive(model, guide=guide, params=params, num_samples=num_samples)
+    predictive = Predictive(
+        model,
+        guide=guide,
+        params=params,
+        num_samples=num_samples,
+        return_sites=return_sites,
+    )
     return predictive(prng_key, **model_kwargs)
 
 
