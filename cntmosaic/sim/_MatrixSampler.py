@@ -23,83 +23,76 @@ class _StratInfo:
 
 class MatrixSampler:
     """
-    Generate synthetic contact intensity matrices using template-based approach.
+    Generate synthetic contact intensity matrices from setting templates.
 
-    This class implements the mathematical framework for
-    generating plausible social contact patterns. It combines normalized template
-    matrices (household, school, work, community) with stratification-specific
-    deviations to create age-structured contact patterns.
+    The baseline pattern is a random mixture of the household, school, work
+    and community templates of Mistry et al. (2021). Stratified patterns are
+    obtained by multiplying the baseline contact rates by smooth,
+    stratum-specific deviations.
 
-    Three generation modes:
-    - single: Global baseline contact matrix (unstratified)
-    - partial: One matrix per stratum to general population
-    - full: All pairwise stratum-to-stratum contact matrices
+    There are three generation modes:
 
-    The generation process:
-    1. Mix normalized templates using Dirichlet weights
-    2. Scale by mean contact intensity
-    3. Apply stratification-specific deviations (partial/full modes)
-    4. Enforce reciprocity constraints
-    5. Normalize deviations using population proportions
+    - ``generate_single``: one baseline matrix for the whole population.
+    - ``generate_full``: one matrix for every pair of strata ``(s, t)``.
+    - ``generate_partial``: one matrix per stratum ``s`` with the whole
+      population, i.e. the full matrices summed over the contact stratum.
 
     Parameters
     ----------
-    templates : dict of NDArray
-        Template contact patterns with keys: 'household', 'school', 'work', 'community'.
-        Each matrix should be A\\timesA where A is the number of age groups.
-        Templates are assumed to be pre-smoothed.
-        Use `cntmosaic.datasets.load_template_patterns()` to load defaults.
+    templates : dict of str to NDArray
+        Square template matrices with keys ``'household'``, ``'school'``,
+        ``'work'`` and ``'community'``, all of the same shape ``(A, A)``.
+        Use :func:`cntmosaic.datasets.load_template_patterns` to load the
+        defaults.
 
     Attributes
     ----------
-    templates : dict of NDArray
-        Normalized template matrices (avg marginal intensity = 1)
+    templates : dict of str to NDArray
+        The templates, each scaled to a mean marginal intensity of 1.
     n_ages : int
-        Number of age groups (from template shape)
-
-    Examples
-    --------
-    >>> from cntmosaic.datasets import load_template_patterns
-    >>> from cntmosaic.sim import Stratification, Population, MatrixSampler
-    >>> import numpy as np
-
-    >>> # Load templates
-    >>> templates = load_template_patterns('United_States', max_age=80)
-    >>> mg = MatrixSampler(templates)
-
-    >>> # Create stratified population
-    >>> ref_age_dist = np.array([1000, 1500, 2000, 1800, 1200])
-    >>> gender_strat = Stratification('gender', 2, ref_age_dist,
-    ...                               labels=['Male', 'Female'], seed=42)
-    >>> pop = Population(gender_strat)
-
-    >>> # Generate baseline matrix
-    >>> M_baseline = mg.generate_single(pop, mean_intensity=15.0, seed=123)
-
-    >>> # Generate partial matrices (each stratum to general population)
-    >>> M_partial = mg.generate_partial(pop, mean_intensity=15.0, seed=123)
-    >>> # M_partial = {0: M^0, 1: M^1}
-
-    >>> # Generate full matrices (all stratum pairs)
-    >>> M_full = mg.generate_full(pop, mean_intensity=15.0, seed=123)
-    >>> # M_full = {(0,0): M^{0,0}, (0,1): M^{0,1}, (1,0): M^{1,0}, (1,1): M^{1,1}}
+        Number of ages ``A``.
 
     Notes
     -----
-    Mathematical Framework:
-    - Template mixture: T = υ^h T^h + υ^s T^s + υ^w T^w + υ^c T^c
-    - Baseline intensity: M = C \\times T
-    - Reciprocity: M̃ = ½(M + P M^T P^{-1})
-    - Deviation matrix: D^{k,l} = exp(η E^{k,l})
-    - Combined deviation: d^{s,t} = ∏_j D^{k_j(s), l_j(t)}
-    - Normalized deviation: \\delta^{s,t} = d^{s,t} / \\sum_{u,v} d^{u,v} S^{u,v}
-    - Stratified intensity: m^{s,t} = \\gamma \\delta^{s,t} P^t
+    With population sizes ``P_a`` and ``P^s_a``:
+
+    - Template mixture: ``T = v_H T_H + v_S T_S + v_W T_W + v_C T_C`` with
+      ``v ~ Dirichlet(1, 1, 1, 1)``, and ``M = c T``.
+    - Reciprocity: ``M~ = (M + P^{-1} M^T P) / 2``, so that
+      ``P_a m~_{a,b} = P_b m~_{b,a}``. Baseline rates ``gamma = M~ P^{-1}``.
+    - Deviations: ``D^{k,l} = exp(eta_j E^{k,l})`` per stratification
+      variable, combined as ``d^{s,t} = prod_j D^{k_j(s), l_j(t)}`` and
+      normalised to ``delta^{s,t}`` so that
+      ``sum_{s,t} delta^{s,t}_{a,b} Q^s_a Q^t_b = 1``.
+    - Full intensities: ``m^{s,t}_{a,b} = gamma_{a,b} delta^{s,t}_{a,b} P^t_b``.
+    - Partial intensities: ``m^{s,.}_{a,b} = sum_t m^{s,t}_{a,b}``.
 
     References
     ----------
     Mistry, D., Litvinova, M., Pastore y Piontti, A., et al. (2021).
     Inferring high-resolution human mixing patterns for disease modeling.
     Nature Communications, 12(1), 323.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from cntmosaic.datasets import load_template_patterns
+    >>> from cntmosaic.sim import MatrixSampler, Population, Stratification
+    >>> templates = load_template_patterns("United_States", max_age=4)
+    >>> ms = MatrixSampler(templates)
+    >>> ref_age_dist = np.array([1000, 1500, 2000, 1800, 1200])
+    >>> gender = Stratification("gender", 2, ref_age_dist,
+    ...                         labels=["Male", "Female"], seed=42)
+    >>> pop = Population(gender)
+    >>> M_single = ms.generate_single(pop, mean_intensity=15.0, seed=123)
+    >>> list(M_single)
+    ['All->All']
+    >>> M_full = ms.generate_full(pop, mean_intensity=15.0, seed=123)
+    >>> list(M_full)
+    ['Male->Male', 'Male->Female', 'Female->Male', 'Female->Female']
+    >>> M_partial = ms.generate_partial(pop, mean_intensity=15.0, seed=123)
+    >>> list(M_partial)
+    ['Male->All', 'Female->All']
     """
 
     REQUIRED_TEMPLATES = {"household", "school", "work", "community"}
@@ -550,58 +543,23 @@ class MatrixSampler:
         self,
         ref_age_dist: NDArray,
         Q: NDArray,
+        P_matrix: NDArray,
         strat_infos: list[_StratInfo],
         mean_intensity: float,
         rng: np.random.Generator,
     ) -> dict[str, NDArray]:
-        """Generate per-stratum partial contact matrices from population arrays."""
-        P_global_diag = np.diag(ref_age_dist)
-
-        weights = self._sample_mixture_weights(rng)
-        M_baseline = self._create_mixed_pattern(weights) * mean_intensity
-        M_baseline = self._enforce_reciprocity(M_baseline, P_global_diag)
-
+        """Sum the full matrices over the contact stratum: m^{s,.} = sum_t m^{s,t}."""
+        M_full = self._generate_full_arrays(
+            ref_age_dist, Q, P_matrix, strat_infos, mean_intensity, 0.0, rng
+        )
         if len(strat_infos) == 0:
-            return {"All->All": M_baseline}
+            return M_full
 
-        Gamma_baseline = M_baseline @ np.linalg.inv(P_global_diag)
-        n_strata = Q.shape[0]
-
-        eta_values = {info.name: rng.uniform(0, 1) for info in strat_infos}
-
-        # Diagonal-only deviations (no reciprocity enforcement for partial case)
-        deviation_matrices_by_strat: dict[str, dict[int, NDArray]] = {}
-        for info in strat_infos:
-            eta = eta_values[info.name]
-            dev_dict: dict[int, NDArray] = {}
-            for k in range(info.n_strata):
-                T = self._create_mixed_pattern(self._sample_mixture_weights(rng))
-                log_T = np.log(T + 1e-10)
-                E = log_T - log_T.mean()
-                dev_dict[k] = np.exp(eta * E)
-            deviation_matrices_by_strat[info.name] = dev_dict
-
-        d_all: dict[int, NDArray] = {}
-        for s in range(n_strata):
-            strat_indices = (
-                [s] if len(strat_infos) == 1
-                else self._decode_stratum_index(s, strat_infos)
-            )
-            d_all[s] = self._combine_deviations([
-                deviation_matrices_by_strat[info.name][strat_indices[j]]
-                for j, info in enumerate(strat_infos)
-            ])
-
-        d_array = np.stack([d_all[s] for s in range(n_strata)])  # (n_strata, A, A)
-        denominator = (d_array * Q[:, :, None]).sum(axis=0)
-        delta_array = d_array / denominator[None, :, :]
-
-        return {
-            f"{self._get_stratum_label(s, strat_infos)}->All": (
-                (Gamma_baseline * delta_array[s]) @ P_global_diag
-            )
-            for s in range(n_strata)
-        }
+        M_partial: dict[str, NDArray] = {}
+        for key, M in M_full.items():
+            source = key.split("->")[0]
+            M_partial[f"{source}->All"] = M_partial.get(f"{source}->All", 0.0) + M
+        return M_partial
 
     def _generate_full_arrays(
         self,
@@ -720,13 +678,13 @@ class MatrixSampler:
         >>> import numpy as np
 
         >>> templates = load_template_patterns('United_States', max_age=10)
-        >>> mg = MatrixSampler(templates)
+        >>> ms = MatrixSampler(templates)
 
         >>> ref_age_dist = np.array([1000, 1500, 2000])
         >>> gender_strat = Stratification('gender', 2, ref_age_dist, seed=42)
         >>> pop = Population(gender_strat)
 
-        >>> M_dict = mg.generate_single(pop, mean_intensity=15.0, seed=123)
+        >>> M_dict = ms.generate_single(pop, mean_intensity=15.0, seed=123)
         >>> M_dict.keys()
         dict_keys(['All->All'])
         >>> M_dict['All->All'].shape
@@ -776,13 +734,13 @@ class MatrixSampler:
         >>> from cntmosaic.datasets import load_template_patterns
 
         >>> templates = load_template_patterns('United_States', max_age=10)
-        >>> mg = MatrixSampler(templates)
+        >>> ms = MatrixSampler(templates)
 
         >>> df_pop = pd.DataFrame({
         ...     'age': [0, 1, 2],
         ...     'P': [1000, 1500, 2000]
         ... })
-        >>> M_dict = mg.generate_single_from_df(df_pop, mean_intensity=15.0, seed=123)
+        >>> M_dict = ms.generate_single_from_df(df_pop, mean_intensity=15.0, seed=123)
         >>> M_dict['All->All'].shape
         (3, 3)
         """
@@ -799,58 +757,56 @@ class MatrixSampler:
         seed: int | None = None,
     ) -> dict[str, NDArray]:
         """
-        Generate partial contact matrices: one per stratum to general population.
+        Generate partially stratified contact matrices.
 
-        Each stratum has a contact pattern representing contacts with the general
-        population (averaged across all strata).
-
-        Process:
-        1. Generate baseline rate matrix \\gamma
-        2. Generate deviations for each stratum (diagonal only, no reciprocity)
-        3. Normalize deviations: $\\delta^s_{a,b} = d^s_{a,b} / \\sum_u d^u_{a,b} S^u_a$
-        4. Compute intensities: m^s = \\gamma \\delta^s P
+        Each matrix gives the contacts of one stratum with the whole
+        population, whatever the stratum of the contact. It is the sum of the
+        fully stratified matrices over the contact stratum,
+        ``m^{s,.}_{a,b} = sum_t m^{s,t}_{a,b}``.
 
         Parameters
         ----------
         popcon : Population
-            Population structure with stratifications
-        mean_intensity : float, default=15.0
-            Average marginal contact intensity
+            Stratified population.
+        mean_intensity : float, default 15.0
+            Mean marginal contact intensity of the baseline matrix.
         seed : int, optional
-            Random seed for reproducibility
+            Random seed.
 
         Returns
         -------
-        dict
-            Maps stratum label to contact intensity matrix {"label->All": M^s}
-            M^s represents contacts from stratum s to general population
-
-        Examples
-        --------
-        >>> templates = load_template_patterns('United_States', max_age=10)
-        >>> mg = MatrixSampler(templates)
-
-        >>> ref_age_dist = np.array([1000, 1500, 2000])
-        >>> gender_strat = Stratification('gender', 2, ref_age_dist, labels=['Male', 'Female'], seed=42)
-        >>> pop = Population(gender_strat)
-
-        >>> M_partial = mg.generate_partial(pop, mean_intensity=15.0, seed=123)
-        >>> list(M_partial.keys())
-        ['Male->All', 'Female->All']
-        >>> M_partial['Male->All'].shape
-        (3, 3)
+        dict of str to NDArray
+            ``{"<s>->All": m^{s,.}}``, one ``(A, A)`` matrix per stratum.
 
         Notes
         -----
-        For partial matrices, we generate stratum-specific contact patterns
-        but average over the contact recipient's stratum (general population).
-        No reciprocity is enforced on deviation matrices in the partial case.
+        The full matrices are those of :meth:`generate_full` with the same
+        ``seed`` and ``assortativity=0``, so the two methods describe the same
+        population. Summed over strata, the partial matrices return the
+        baseline: ``sum_s P^s_a m^{s,.}_{a,b} = P_a m~_{a,b}``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from cntmosaic.datasets import load_template_patterns
+        >>> from cntmosaic.sim import MatrixSampler, Population, Stratification
+        >>> ms = MatrixSampler(load_template_patterns("United_States", max_age=2))
+        >>> gender = Stratification("gender", 2, np.array([1000, 1500, 2000]),
+        ...                         labels=["Male", "Female"], seed=42)
+        >>> pop = Population(gender)
+        >>> M_partial = ms.generate_partial(pop, mean_intensity=15.0, seed=123)
+        >>> list(M_partial)
+        ['Male->All', 'Female->All']
+        >>> M_full = ms.generate_full(pop, mean_intensity=15.0, seed=123)
+        >>> np.allclose(M_partial["Male->All"],
+        ...             M_full["Male->Male"] + M_full["Male->Female"])
+        True
         """
         rng = np.random.default_rng(seed)
         strats = [popcon.strats] if isinstance(popcon.strats, Stratification) else popcon.strats
         strat_infos = self._strats_to_infos(strats)
         return self._generate_partial_arrays(
-            popcon.ref_age_dist, popcon.Q, strat_infos, mean_intensity, rng
+            popcon.ref_age_dist, popcon.Q, popcon.P, strat_infos, mean_intensity, rng
         )
 
     def generate_partial_from_df(
@@ -863,58 +819,56 @@ class MatrixSampler:
         pop_col: str = "P",
     ) -> dict[str, NDArray]:
         """
-        Generate partial contact matrices from a DataFrame.
+        Generate partially stratified contact matrices from a DataFrame.
 
-        This is an alternative to `generate_partial` that accepts a pandas
-        DataFrame directly instead of a Population.
+        Same as :meth:`generate_partial`, but the population is given as a
+        long-form DataFrame instead of a :class:`Population`.
 
         Parameters
         ----------
         df : pd.DataFrame
-            DataFrame containing population sizes with columns for age,
-            population size, and stratification variables.
+            Population sizes, one row per age and stratum.
         strat_var_cols : list of str, optional
-            Names of columns to use as stratification variables.
-            If None, all columns except age_col and pop_col are used.
-        mean_intensity : float, default=15.0
-            Average marginal contact intensity.
+            Columns that define the strata. By default, every column other
+            than ``age_col`` and ``pop_col``.
+        mean_intensity : float, default 15.0
+            Mean marginal contact intensity of the baseline matrix.
         seed : int, optional
-            Random seed for reproducibility.
+            Random seed.
         age_col : str, default "age"
-            Name of the column containing age values.
+            Column with the ages.
         pop_col : str, default "P"
-            Name of the column containing population sizes.
+            Column with the population sizes.
 
         Returns
         -------
-        dict
-            Maps stratum label to contact intensity matrix {"label->All": M^s}.
+        dict of str to NDArray
+            ``{"<s>->All": m^{s,.}}``, one ``(A, A)`` matrix per stratum.
 
         Examples
         --------
         >>> import pandas as pd
-        >>> from cntmosaic.sim import MatrixSampler
         >>> from cntmosaic.datasets import load_template_patterns
-
-        >>> templates = load_template_patterns('United_States', max_age=10)
-        >>> mg = MatrixSampler(templates)
-
+        >>> from cntmosaic.sim import MatrixSampler
+        >>> ms = MatrixSampler(load_template_patterns("United_States", max_age=2))
         >>> df_pop = pd.DataFrame({
-        ...     'age': [0, 0, 1, 1, 2, 2],
-        ...     'gender': ['Male', 'Female', 'Male', 'Female', 'Male', 'Female'],
-        ...     'P': [500, 500, 750, 750, 1000, 1000]
+        ...     "age": [0, 0, 1, 1, 2, 2],
+        ...     "gender": ["Male", "Female"] * 3,
+        ...     "P": [500, 500, 750, 750, 1000, 1000],
         ... })
-        >>> M_partial = mg.generate_partial_from_df(
-        ...     df_pop, strat_var_cols=['gender'], mean_intensity=15.0, seed=123
+        >>> M_partial = ms.generate_partial_from_df(
+        ...     df_pop, strat_var_cols=["gender"], mean_intensity=15.0, seed=123
         ... )
-        >>> list(M_partial.keys())
+        >>> list(M_partial)
         ['Female->All', 'Male->All']
         """
         rng = np.random.default_rng(seed)
-        ref_age_dist, Q, _, strat_infos = self._preprocess_df(
+        ref_age_dist, Q, P_matrix, strat_infos = self._preprocess_df(
             df, strat_var_cols=strat_var_cols, age_col=age_col, pop_col=pop_col
         )
-        return self._generate_partial_arrays(ref_age_dist, Q, strat_infos, mean_intensity, rng)
+        return self._generate_partial_arrays(
+            ref_age_dist, Q, P_matrix, strat_infos, mean_intensity, rng
+        )
 
     def generate_full(
         self,
@@ -960,13 +914,13 @@ class MatrixSampler:
         Examples
         --------
         >>> templates = load_template_patterns('United_States', max_age=10)
-        >>> mg = MatrixSampler(templates)
+        >>> ms = MatrixSampler(templates)
 
         >>> ref_age_dist = np.array([1000, 1500, 2000])
         >>> gender_strat = Stratification('gender', 2, ref_age_dist, labels=['Male', 'Female'], seed=42)
         >>> pop = Population(gender_strat)
 
-        >>> M_full = mg.generate_full(pop, mean_intensity=15.0, seed=123)
+        >>> M_full = ms.generate_full(pop, mean_intensity=15.0, seed=123)
         >>> list(M_full.keys())
         ['Male->Male', 'Male->Female', 'Female->Male', 'Female->Female']
         >>> M_full['Male->Female'].shape
@@ -1034,14 +988,14 @@ class MatrixSampler:
         >>> from cntmosaic.datasets import load_template_patterns
 
         >>> templates = load_template_patterns('United_States', max_age=10)
-        >>> mg = MatrixSampler(templates)
+        >>> ms = MatrixSampler(templates)
 
         >>> df_pop = pd.DataFrame({
         ...     'age': [0, 0, 1, 1, 2, 2],
         ...     'gender': ['Male', 'Female', 'Male', 'Female', 'Male', 'Female'],
         ...     'P': [500, 500, 750, 750, 1000, 1000]
         ... })
-        >>> M_full = mg.generate_full_from_df(
+        >>> M_full = ms.generate_full_from_df(
         ...     df_pop, strat_var_cols=['gender'], mean_intensity=15.0, seed=123
         ... )
         >>> sorted(M_full.keys())

@@ -19,7 +19,7 @@ n_ages = patterns["household"].shape[0]
 @pytest.fixture
 def generate_single():
     """Single population case with new API."""
-    ref_age_dist = np.random.rand(n_ages) * 1000
+    ref_age_dist = np.random.default_rng(0).integers(100, 1000, size=n_ages)
     strat = Stratification("group", 1, ref_age_dist, labels=["All"], seed=42)
     pop = Population(strat)
 
@@ -34,7 +34,7 @@ def generate_single():
 @pytest.fixture
 def generate_partial():
     """Partial case with two strata."""
-    ref_age_dist = np.random.rand(n_ages) * 1000
+    ref_age_dist = np.random.default_rng(0).integers(100, 1000, size=n_ages)
     region_strat = Stratification(
         "region", 2, ref_age_dist, labels=["Urban", "Rural"], seed=42
     )
@@ -51,7 +51,7 @@ def generate_partial():
 @pytest.fixture
 def generate_full():
     """Full case with two strata."""
-    ref_age_dist = np.random.rand(n_ages) * 1000
+    ref_age_dist = np.random.default_rng(0).integers(100, 1000, size=n_ages)
     region_strat = Stratification(
         "region", 2, ref_age_dist, labels=["Urban", "Rural"], seed=42
     )

@@ -17,18 +17,32 @@ class Population:
     """
     Joint stratified population built from one or more Stratification objects.
 
-    For a single Stratification this is a thin wrapper that delegates directly
-    to it. For multiple Stratifications the joint population is formed by the
-    element-wise product of the per-stratum proportion matrices across all
-    combinations of strata (Kronecker structure).
+    For a single Stratification the population sizes are taken from it
+    directly. For several Stratifications, the joint proportions are the
+    product of the per-variable proportions (the variables are independent
+    given age), and the joint population sizes are these proportions times
+    the shared reference population, rounded to integers.
+
+    All derived quantities come from the rounded sizes ``P``, so that
+    ``ref_age_dist`` is the total over strata and ``Q * ref_age_dist == P``.
+
+    Parameters
+    ----------
+    strats : Stratification or list of Stratification
+        One or more stratification variables. A list must share the same
+        ``ref_age_dist``.
 
     Attributes
     ----------
-    strats : Stratification | list[Stratification]
-        One or more stratification dimensions. When a list is supplied every
-        Stratification must share the same ``ref_age_dist``.
-    ref_age_dist : NDArray
-        Reference age distribution (copied from the first stratification).
+    P : NDArray of int, shape (n_strata, n_ages)
+        Population size of each stratum at each age.
+    ref_age_dist : NDArray of float, shape (n_ages,)
+        Total population size at each age, ``P.sum(axis=0)``. Because of
+        rounding, this can differ slightly from the ``ref_age_dist`` given to
+        the Stratification objects.
+    Q : NDArray of float, shape (n_strata, n_ages)
+        Share of each stratum at each age, ``P / ref_age_dist``. Each column
+        sums to 1.
     coord_labels : list
         Stratum labels for each combination. A flat ``list[str]`` in the
         single-strat case; a ``list[tuple[str, ...]]`` in the multi-strat case.
@@ -39,10 +53,10 @@ class Population:
 
     strats: Union[Stratification, List[Stratification]]
 
-    ref_age_dist: NDArray = field(init=False, repr=False)
     coord_labels: list = field(init=False, repr=False)
     coord_codes: list = field(init=False, repr=False)
 
+    _input_ref: NDArray = field(init=False, repr=False)
     _Q: NDArray | None = field(default=None, init=False, repr=False)
     _P: NDArray | None = field(default=None, init=False, repr=False)
     _df_Q: pd.DataFrame | None = field(default=None, init=False, repr=False)
@@ -57,11 +71,11 @@ class Population:
                         f"All stratifications must share the same ref_age_dist; "
                         f"strats[{i}] differs from strats[0]."
                     )
-            self.ref_age_dist = ref
+            self._input_ref = np.asarray(ref)
             self.coord_labels = list(product(*[strat.labels for strat in self.strats]))
             self.coord_codes = list(product(*[strat.codes for strat in self.strats]))
         else:
-            self.ref_age_dist = self.strats.ref_age_dist
+            self._input_ref = np.asarray(self.strats.ref_age_dist)
             self.coord_labels = self.strats.labels
             self.coord_codes = self.strats.codes
 
@@ -85,22 +99,55 @@ class Population:
         self._df_Q = None
         self._df_P = None
 
-    @property
-    def Q(self) -> NDArray:
-        """Population proportion matrix (n_joint_strata × n_ages)."""
-        if isinstance(self.strats, Stratification):
-            return self.strats.Q
-
-        if self._Q is not None:
-            return self._Q
-
+    def _Q_product(self) -> NDArray:
+        """Joint proportions as the product of the per-variable proportions."""
         grid_size = math.prod(strat.n_strata for strat in self.strats)
-        Q = np.ones((grid_size, self.ref_age_dist.shape[0]))
+        Q = np.ones((grid_size, self._input_ref.shape[0]))
         for s, code_tuple in enumerate(self.coord_codes):
             for j, code in enumerate(code_tuple):
                 Q[s, :] *= self.strats[j].Q[code, :]
+        return Q
 
-        self._Q = Q
+    @property
+    def ref_age_dist(self) -> NDArray:
+        """
+        Total population size at each age, summed over strata.
+
+        Returns
+        -------
+        NDArray of float, shape (n_ages,)
+            ``P.sum(axis=0)``.
+
+        Raises
+        ------
+        ValueError
+            If the total is zero at some age, i.e. every stratum rounds to
+            zero there. The reference population is then too small to stratify.
+        """
+        total = self.P.sum(axis=0).astype(float)
+        zero_ages = np.flatnonzero(total == 0)
+        if zero_ages.size > 0:
+            raise ValueError(
+                "Reference population too small to stratify: every stratum "
+                f"rounds to zero at age indices {zero_ages.tolist()}."
+            )
+        return total
+
+    @property
+    def Q(self) -> NDArray:
+        """
+        Share of each stratum at each age.
+
+        Returns
+        -------
+        NDArray of float, shape (n_strata, n_ages)
+            ``P / ref_age_dist``. Each column sums to 1.
+        """
+        if isinstance(self.strats, Stratification):
+            return self.P / self.ref_age_dist[np.newaxis, :]
+
+        if self._Q is None:
+            self._Q = self.P / self.ref_age_dist[np.newaxis, :]
         return self._Q
 
     @property
@@ -131,14 +178,23 @@ class Population:
 
     @property
     def P(self) -> NDArray:
-        """Population size matrix (n_joint_strata × n_ages)."""
+        """
+        Population size of each stratum at each age.
+
+        Returns
+        -------
+        NDArray of int, shape (n_strata, n_ages)
+            For a single Stratification, its own ``P``. For several, the
+            product of the per-variable proportions times the shared
+            reference population, rounded to integers.
+        """
         if isinstance(self.strats, Stratification):
             return self.strats.P
 
-        if self._P is not None:
-            return self._P
-
-        self._P = np.round(self.Q * self.ref_age_dist[np.newaxis, :]).astype(int)
+        if self._P is None:
+            # A variable with no population at some age has NaN shares there.
+            Q = np.nan_to_num(self._Q_product(), nan=0.0)
+            self._P = np.round(Q * self._input_ref[np.newaxis, :]).astype(int)
         return self._P
 
     @property

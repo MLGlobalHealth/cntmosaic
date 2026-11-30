@@ -242,22 +242,64 @@ def test_generate_partial_basic(simple_templates, simple_popcon):
         assert np.all(M >= 0), f"All values in matrix {key} should be non-negative"
 
 
-def test_generate_partial_reciprocity(simple_templates, simple_popcon):
-    """Test that partial matrices are properly normalized."""
-    generator = MatrixSampler(simple_templates)
-    M_partial = generator.generate_partial(
-        simple_popcon, mean_intensity=15.0, seed=42
-    )
+def _sum_over_contact_stratum(M_full):
+    """Sum {"s->t": m^{s,t}} over t into {"s->All": m^{s,.}}."""
+    out = {}
+    for key, M in M_full.items():
+        source = key.split("->")[0]
+        out[f"{source}->All"] = out.get(f"{source}->All", 0.0) + M
+    return out
 
-    # For partial case, no reciprocity is enforced on deviation matrices
-    # Instead, verify that matrices are non-negative and properly shaped
-    for key, M_s in M_partial.items():
-        assert M_s.shape == (5, 5), f"Wrong shape for {key}"
-        assert np.all(M_s >= 0), f"Negative values in matrix for {key}"
 
-        # Verify average marginal intensity is reasonable
-        avg_intensity = M_s.sum(axis=1).mean()
-        assert avg_intensity > 0, f"Zero average intensity for {key}"
+@pytest.mark.parametrize("popcon_name", ["simple_popcon", "multi_popcon"])
+def test_generate_partial_is_sum_of_full(real_templates, popcon_name, request):
+    """Partial matrices equal the full matrices (same seed) summed over t."""
+    pop = request.getfixturevalue(popcon_name)
+    templates = {k: v[:5, :5] for k, v in real_templates.items()}
+    ms = MatrixSampler(templates)
+
+    M_partial = ms.generate_partial(pop, mean_intensity=15.0, seed=7)
+    M_full = ms.generate_full(pop, mean_intensity=15.0, seed=7)
+    expected = _sum_over_contact_stratum(M_full)
+
+    assert list(M_partial) == list(expected)
+    for key in expected:
+        np.testing.assert_allclose(M_partial[key], expected[key], rtol=1e-12)
+
+
+def test_generate_partial_from_df_is_sum_of_full(real_templates):
+    """The DataFrame path also sums the full matrices."""
+    import pandas as pd
+
+    templates = {k: v[:3, :3] for k, v in real_templates.items()}
+    ms = MatrixSampler(templates)
+    df_pop = pd.DataFrame({
+        "age": [0, 0, 1, 1, 2, 2],
+        "gender": ["Male", "Female"] * 3,
+        "P": [500, 600, 750, 700, 1000, 900],
+    })
+    kwargs = dict(strat_var_cols=["gender"], mean_intensity=15.0, seed=3)
+    M_partial = ms.generate_partial_from_df(df_pop, **kwargs)
+    expected = _sum_over_contact_stratum(ms.generate_full_from_df(df_pop, **kwargs))
+
+    assert list(M_partial) == list(expected)
+    for key in expected:
+        np.testing.assert_allclose(M_partial[key], expected[key], rtol=1e-12)
+
+
+@pytest.mark.parametrize("popcon_name", ["simple_popcon", "multi_popcon"])
+def test_generate_partial_aggregates_to_baseline(real_templates, popcon_name, request):
+    """sum_s P^s_a m^{s,.}_{a,b} = P_a m~_{a,b}, with P_a = sum_s P^s_a."""
+    pop = request.getfixturevalue(popcon_name)
+    templates = {k: v[:5, :5] for k, v in real_templates.items()}
+    ms = MatrixSampler(templates)
+
+    M_partial = ms.generate_partial(pop, mean_intensity=15.0, seed=11)
+    M_baseline = ms.generate_single(pop, mean_intensity=15.0, seed=11)["All->All"]
+
+    P = pop.P.astype(float)
+    total = sum(P[s][:, None] * M for s, M in enumerate(M_partial.values()))
+    np.testing.assert_allclose(total, pop.ref_age_dist[:, None] * M_baseline, rtol=1e-10)
 
 
 def test_generate_partial_reproducibility(simple_templates, simple_popcon):
@@ -294,6 +336,21 @@ def test_generate_partial_multi_stratification(simple_templates, multi_popcon):
 
 
 # ===== Full Matrix Generation Tests =====
+
+def test_generate_full_reciprocity_exact(real_templates, multi_popcon):
+    """P^s_a m^{s,t}_{a,b} = P^t_b m^{t,s}_{b,a} with the rounded P^s_a."""
+    templates = {k: v[:5, :5] for k, v in real_templates.items()}
+    ms = MatrixSampler(templates)
+    M_full = ms.generate_full(multi_popcon, mean_intensity=15.0, seed=5)
+
+    labels = list(dict.fromkeys(key.split("->")[0] for key in M_full))
+    P = multi_popcon.P.astype(float)
+    for i, s in enumerate(labels):
+        for j, t in enumerate(labels):
+            lhs = P[i][:, None] * M_full[f"{s}->{t}"]
+            rhs = (P[j][:, None] * M_full[f"{t}->{s}"]).T
+            np.testing.assert_allclose(lhs, rhs, rtol=1e-10)
+
 
 
 def test_generate_full_basic(simple_templates, simple_popcon):

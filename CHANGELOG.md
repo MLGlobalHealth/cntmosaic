@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **`MatrixSampler.generate_partial` now sums the full matrices.** `generate_partial` and `generate_partial_from_df` return $m^{s,.}_{a,b} = \sum_t m^{s,t}_{a,b}$, where $m^{s,t}$ are the matrices that `generate_full` gives with the same seed and `assortativity=0`. Before, each stratum got its own independent deviation, so the partial and full matrices did not describe the same population. Signatures are unchanged, but seeded outputs differ from earlier versions.
+- **`Population` derives totals and shares from the rounded sizes.** `Population.ref_age_dist` is now $\sum_s P^s_a$, and `Population.Q` is `P / ref_age_dist`. Before, `ref_age_dist` was the unrounded input and, for several stratifications, `Q` was the product of the per-variable shares, so `Q * ref_age_dist` did not equal `P`. With this change, $\sum_s P^s_a m^{s,.}_{a,b} = P_a \widetilde{m}_{a,b}$ holds exactly. Ages where every stratum rounds to zero now raise `ValueError`.
+
 ## 0.6.0
 
 ### Added
