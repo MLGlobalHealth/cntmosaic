@@ -69,10 +69,11 @@ def test_init_with_valid_templates(simple_templates):
 
 def test_init_missing_required_template():
     """Test that ValueError is raised when required templates are missing."""
+    rng = np.random.default_rng(0)
     templates = {
-        "household": np.random.rand(5, 5),
-        "school": np.random.rand(5, 5),
-        "work": np.random.rand(5, 5),
+        "household": rng.random((5, 5)),
+        "school": rng.random((5, 5)),
+        "work": rng.random((5, 5)),
         # Missing 'community'
     }
     with pytest.raises(ValueError, match="Missing required templates"):
@@ -81,17 +82,19 @@ def test_init_missing_required_template():
 
 def test_init_with_non_dict_templates():
     """Test that TypeError is raised for non-dictionary templates."""
+    rng = np.random.default_rng(0)
     with pytest.raises(TypeError, match="templates must be a dictionary"):
-        MatrixSampler([np.random.rand(5, 5)])
+        MatrixSampler([rng.random((5, 5))])
 
 
 def test_init_with_mismatched_shapes():
     """Test that ValueError is raised when templates have different shapes."""
+    rng = np.random.default_rng(0)
     templates = {
-        "household": np.random.rand(5, 5),
-        "school": np.random.rand(6, 6),  # Different shape
-        "work": np.random.rand(5, 5),
-        "community": np.random.rand(5, 5),
+        "household": rng.random((5, 5)),
+        "school": rng.random((6, 6)),  # Different shape
+        "work": rng.random((5, 5)),
+        "community": rng.random((5, 5)),
     }
     with pytest.raises(ValueError, match="All templates must have same shape"):
         MatrixSampler(templates)
@@ -99,11 +102,12 @@ def test_init_with_mismatched_shapes():
 
 def test_init_with_non_square_matrices():
     """Test that ValueError is raised for non-square template matrices."""
+    rng = np.random.default_rng(0)
     templates = {
-        "household": np.random.rand(5, 6),  # Non-square
-        "school": np.random.rand(5, 6),
-        "work": np.random.rand(5, 6),
-        "community": np.random.rand(5, 6),
+        "household": rng.random((5, 6)),  # Non-square
+        "school": rng.random((5, 6)),
+        "work": rng.random((5, 6)),
+        "community": rng.random((5, 6)),
     }
     with pytest.raises(ValueError, match="Templates must be square matrices"):
         MatrixSampler(templates)
@@ -182,12 +186,12 @@ def test_generate_single_reproducibility(simple_templates, simple_popcon):
 def test_generate_single_different_seeds(simple_popcon):
     """Test that different seeds produce different results."""
     # Use random templates so different seeds will produce different mixtures
-    np.random.seed(100)
+    rng = np.random.default_rng(100)
     templates = {
-        "household": np.random.rand(5, 5),
-        "school": np.random.rand(5, 5),
-        "work": np.random.rand(5, 5),
-        "community": np.random.rand(5, 5),
+        "household": rng.random((5, 5)),
+        "school": rng.random((5, 5)),
+        "work": rng.random((5, 5)),
+        "community": rng.random((5, 5)),
     }
     generator = MatrixSampler(templates)
 
@@ -529,11 +533,12 @@ def test_single_age_group():
 
 def test_zero_intensity():
     """Test with zero mean intensity."""
+    rng = np.random.default_rng(0)
     templates = {
-        "household": np.random.rand(3, 3),
-        "school": np.random.rand(3, 3),
-        "work": np.random.rand(3, 3),
-        "community": np.random.rand(3, 3),
+        "household": rng.random((3, 3)),
+        "school": rng.random((3, 3)),
+        "work": rng.random((3, 3)),
+        "community": rng.random((3, 3)),
     }
     generator = MatrixSampler(templates)
 

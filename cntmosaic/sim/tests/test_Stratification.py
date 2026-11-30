@@ -9,7 +9,7 @@ REF = np.array([100, 200, 150, 80, 50])  # 5 age groups
 
 
 def test_default_labels_and_codes():
-    s = Stratification(name="ses", n_strata=3, ref_age_dist=REF)
+    s = Stratification(name="ses", n_strata=3, ref_age_dist=REF, seed=0)
     assert s.labels == ["ses_0", "ses_1", "ses_2"]
     assert s.codes == [0, 1, 2]
     assert s.A == len(REF)
@@ -17,7 +17,7 @@ def test_default_labels_and_codes():
 
 def test_custom_labels():
     labels = ["Low", "Medium", "High"]
-    s = Stratification(name="ses", n_strata=3, ref_age_dist=REF, labels=labels)
+    s = Stratification(name="ses", n_strata=3, ref_age_dist=REF, labels=labels, seed=0)
     assert s.labels == labels
     assert s.codes == [0, 1, 2]
 
@@ -26,7 +26,7 @@ def test_alpha_defaults_and_custom():
     s_default = Stratification(name="ses", n_strata=2, ref_age_dist=REF, seed=0)
     assert 0.01 <= s_default.alpha <= 0.2
 
-    s_custom = Stratification(name="ses", n_strata=2, ref_age_dist=REF, alpha=0.05)
+    s_custom = Stratification(name="ses", n_strata=2, ref_age_dist=REF, alpha=0.05, seed=0)
     assert s_custom.alpha == 0.05
 
 
