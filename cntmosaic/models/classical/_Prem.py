@@ -35,6 +35,8 @@ class Prem(PremNumPyroMixin, ContactModel):
         Used to assign age groups if raw ages are provided in the containers.
     random_effects : bool, default=False
         Whether to include participant-level random effects in the model.
+        The effects are log-normal with mean one, so the estimated contact
+        intensities are population averages.
     order : int, default=1
         Finite-difference order of the IGMRF2D smoothing prior placed on the
         beta_cd contact intensity surface, applied to both grid dimensions
