@@ -6,6 +6,7 @@ import jax
 import numpy as np
 import pandas as pd
 from scipy.stats import beta
+from tqdm.auto import tqdm
 
 from typing import Dict, List, Literal, Optional, Tuple, Union
 from numpy.typing import ArrayLike, NDArray
@@ -129,85 +130,16 @@ def _reconcile_totals(
     return row_sums * total / row_total, col_sums * total / col_total, mismatch
 
 
-def _diagonal_constraints(
-    row_sums: NDArray, col_sums: NDArray, delta: NDArray, fixed: NDArray
+def _diagonal_array(
+    diagonal: Dict[str, ArrayLike], strata: List[str], shape: Tuple[int, ...]
 ) -> NDArray:
     """
-    Strict feasibility conditions of a fixed diagonal as ``h(delta) < 0``.
-
-    For every fixed stratum ``k`` the table needs ``delta_k < r_k``,
-    ``delta_k < c_k`` and ``(r_k - delta_k) + (c_k - delta_k) < N - sum(delta)``
-    (Proposition 4 of the supplement).  All three are linear in ``delta``.
-    Conditions of free strata are set to ``-inf``.
-
-    Returns
-    -------
-    NDArray
-        Array of shape ``(..., 3, K)``.
-    """
-    N = row_sums.sum(-1, keepdims=True)
-    h = np.stack(
-        [
-            delta - row_sums,
-            delta - col_sums,
-            row_sums + col_sums - N - 2 * delta + delta.sum(-1, keepdims=True),
-        ],
-        axis=-2,
-    )
-    return np.where(fixed, h, -np.inf)
-
-
-def _shrink_to_feasible(
-    row_sums: NDArray, col_sums: NDArray, delta: NDArray, fixed: NDArray
-) -> Tuple[NDArray, NDArray]:
-    """
-    Move infeasible fixed diagonals towards the independence diagonal.
-
-    The diagonal ``delta0_k = r_k c_k / N`` of the independence table is
-    strictly feasible, since every cell of that table is positive.  The
-    feasible diagonals form a convex set, so along
-    ``delta(s) = delta0 + s (delta - delta0)`` the conditions of
-    :func:`_diagonal_constraints` hold for all ``s`` below a bound ``s_max``
-    that has a closed form.  Infeasible diagonals are replaced by
-    ``delta(0.99 s_max)``, which keeps the starting table strictly inside.
+    Validate fixed within-stratum counts and stack them into one array.
 
     Parameters
     ----------
-    row_sums, col_sums, delta : NDArray
-        Margins and diagonal values of shape ``(..., K)``, with ``delta = 0``
-        for free strata.
-    fixed : NDArray
-        Boolean array of shape ``(K,)`` marking the fixed strata.
-
-    Returns
-    -------
-    Tuple[NDArray, NDArray]
-        The adjusted diagonal, and a boolean array of shape ``(...)`` marking
-        the tables that were adjusted.
-    """
-    delta0 = fixed * row_sums * col_sums / row_sums.sum(-1, keepdims=True)
-    h0 = _diagonal_constraints(row_sums, col_sums, delta0, fixed)
-    h1 = _diagonal_constraints(row_sums, col_sums, delta, fixed)
-
-    violated = h1 >= 0
-    with np.errstate(divide="ignore", invalid="ignore"):
-        s_bound = np.where(violated, h0 / (h0 - h1), np.inf)
-    s_max = s_bound.min(axis=(-2, -1))
-    adjusted = s_max <= 1
-    s = np.where(adjusted, 0.99 * s_max, 1.0)[..., np.newaxis]
-    return delta0 + s * (delta - delta0), adjusted
-
-
-def _assortativity_array(
-    assortativity: Dict[str, ArrayLike], strata: List[str], shape: Tuple[int, ...]
-) -> Tuple[NDArray, NDArray]:
-    """
-    Validate assortativity fractions and stack them into one array.
-
-    Parameters
-    ----------
-    assortativity : Dict[str, ArrayLike]
-        Dictionary mapping stratum labels to fractions broadcastable to
+    diagonal : Dict[str, ArrayLike]
+        Dictionary mapping every stratum label to counts broadcastable to
         ``shape``, i.e. ``(S, A, A)``.
     strata : List[str]
         Stratum labels, in the order of the tables.
@@ -216,63 +148,32 @@ def _assortativity_array(
 
     Returns
     -------
-    Tuple[NDArray, NDArray]
-        Fractions of shape ``(S, K, A, A)``, zero for free strata, and a
-        boolean array of shape ``(K,)`` marking the fixed strata.
+    NDArray
+        Counts of shape ``(S, K, A, A)``.
     """
-    unknown = set(assortativity) - set(strata)
-    if unknown:
+    if len(strata) < 3:
         raise ValueError(
-            f"Unknown strata in assortativity: {sorted(unknown)}. "
-            f"Known strata: {strata}."
+            "With two strata a fixed diagonal determines the table, so there is "
+            "nothing to sample. Use Predictor.calibrate, which returns the table."
         )
-    if len(strata) == 2 and len(assortativity) == 2:
+    if set(diagonal) != set(strata):
         raise ValueError(
-            "With two strata a table has a single free cell, so the "
-            "assortativity of at most one stratum can be fixed."
+            "diagonal must have an entry for every stratum: missing "
+            f"{sorted(set(strata) - set(diagonal))}, unknown "
+            f"{sorted(set(diagonal) - set(strata))}."
         )
-
-    eta = np.zeros((shape[0], len(strata)) + shape[1:])
+    delta = np.empty((shape[0], len(strata)) + shape[1:])
     for i, k in enumerate(strata):
-        if k not in assortativity:
-            continue
         try:
-            values = np.asarray(assortativity[k], dtype=float)
-            eta[:, i] = np.broadcast_to(values, shape)
+            delta[:, i] = np.broadcast_to(np.asarray(diagonal[k], dtype=float), shape)
         except ValueError:
             raise ValueError(
-                f"Assortativity of stratum {k!r} must be a scalar or an array "
-                f"broadcastable to {shape} (posterior draws, age, age)."
+                f"diagonal of stratum {k!r} must be broadcastable to {shape} "
+                "(posterior draws, age, age)."
             ) from None
-    if not np.all((eta >= 0) & (eta <= 1)):
-        raise ValueError("Assortativity fractions must lie in [0, 1].")
-    return eta, np.array([k in assortativity for k in strata])
-
-
-def _assortative_diagonal(
-    eta: NDArray, fixed: NDArray, row_sums: NDArray, col_sums: NDArray
-) -> Tuple[NDArray, NDArray, float]:
-    """
-    Fixed diagonal values ``delta_k = eta_k r_k`` for a batch of tables.
-
-    Parameters
-    ----------
-    eta, row_sums, col_sums : NDArray
-        Assortativity fractions and margins of shape ``(..., K)``.
-    fixed : NDArray
-        Boolean array of shape ``(K,)`` marking the fixed strata.
-
-    Returns
-    -------
-    Tuple[NDArray, NDArray, float]
-        The diagonal with ``NaN`` for free strata (the format expected by
-        :func:`sample_hit_run`), a boolean array marking the
-        tables whose diagonal had to be moved to be feasible, and the largest
-        resulting change of an assortativity fraction.
-    """
-    delta, adjusted = _shrink_to_feasible(row_sums, col_sums, eta * row_sums, fixed)
-    eta_change = float(np.max(np.abs(eta - delta / row_sums), initial=0.0))
-    return np.where(fixed, delta, np.nan), adjusted, eta_change
+    if not np.all(np.isfinite(delta) & (delta >= 0)):
+        raise ValueError("diagonal must be finite and non-negative.")
+    return delta
 
 
 # Default burn-in of each sampler: sweeps of R * C swap moves, or hit-and-run steps
@@ -312,8 +213,10 @@ def sample_full_counts(
     z_marg: Dict[str, NDArray],
     key: jax.Array,
     num_warmup: Optional[int] = None,
-    assortativity: Optional[Dict[str, ArrayLike]] = None,
     sampler: Literal["swap", "hit_and_run"] = "swap",
+    chunk_size: Optional[int] = None,
+    diagonal: Optional[Dict[str, ArrayLike]] = None,
+    progress: bool = True,
 ) -> Dict[str, NDArray]:
     """
     Sample fully stratified expected contact counts from their margins.
@@ -336,18 +239,13 @@ def sample_full_counts(
     ``sum_k z^k_ab = sum_l z^l_ba``.  Where they differ, both margins are
     rescaled to the average of the two totals and a warning is issued.
 
-    Optionally, the assortativity of some strata is fixed.  The assortativity
-    fraction ``eta^{kk}_ab = X^{kk}_ab / z^k_ab`` is the share of the contacts
-    made by stratum ``k`` at age ``a`` with age ``b`` that are with stratum
-    ``k``.  It may differ between age pairs and is given for the sampled
-    tables, i.e. respondent age ``a >= b``.  The diagonal cells
-    ``X^{kk}_ab = eta^{kk}_ab z^k_ab`` are then fixed and the remaining cells
-    are sampled uniformly.  By reciprocity the fraction in the other direction
-    is implied, ``eta^{kk}_ba = eta^{kk}_ab z^k_ab / z^k_ba``, so values given
-    for ``a < b`` are ignored.  For some tables
-    the fixed diagonal may leave no positive table with the given margins (see
-    :func:`diagonal_is_feasible`).  Their diagonal is moved towards that of
-    the independence table until it is feasible, and a warning is issued.
+    Optionally, the diagonal of every table is fixed: the within-stratum
+    counts ``X^{kk}_ab``, given for the sampled tables (respondent age
+    ``a >= b``), so values for ``a < b`` are ignored.  The other cells are then
+    sampled uniformly.  Every diagonal must be feasible for its table (see
+    :func:`diagonal_is_feasible`); ``Predictor.calibrate`` computes such
+    diagonals from diagonal effects ``psi``.  With two strata a fixed diagonal
+    determines the table, so ``diagonal`` requires at least three strata.
 
     Parameters
     ----------
@@ -362,17 +260,20 @@ def sample_full_counts(
         :func:`sample_swap` and :func:`sample_hit_run` for how these were
         chosen.  With two strata the tables are drawn exactly by either
         sampler, and the burn-in is irrelevant.
-    assortativity : Dict[str, ArrayLike] or None, optional
-        Dictionary mapping stratum labels to assortativity fractions in
-        ``[0, 1]``: a scalar (common to all age pairs), an ``(A, A)`` array
-        indexed by respondent age and contact age, or an ``(S, A, A)`` array
-        per posterior draw.  Only entries with respondent age ``a >= b`` are
-        used.  With ``sampler="swap"`` every stratum needs a fraction, since
-        the swap sampler fixes the whole diagonal.  With
-        ``sampler="hit_and_run"`` strata that are left out are not
-        constrained, and with two strata at most one can be given.
     sampler : {"swap", "hit_and_run"}, optional
         Sampler for the tables (default ``"swap"``).
+    chunk_size : int or None, optional
+        Number of posterior draws sampled per call of the sampler, to bound
+        memory.  If ``None`` (default), all draws are sampled at once with
+        ``key``.  Otherwise chunk ``i`` uses ``jax.random.fold_in(key, i)``:
+        results are reproducible for the same key and ``chunk_size``, but a
+        different ``chunk_size`` gives different (equally valid) draws.
+    progress : bool, optional
+        Show a progress bar over the chunks (default ``True``).
+    diagonal : Dict[str, ArrayLike] or None, optional
+        Dictionary mapping every stratum label to its fixed within-stratum
+        counts ``X^{kk}_ab``, of shape ``(S, A, A)`` or ``(A, A)`` (common to
+        all draws).  Only entries with ``a >= b`` are used.
 
     Returns
     -------
@@ -383,8 +284,8 @@ def sample_full_counts(
     Raises
     ------
     ValueError
-        If ``sampler`` is not ``"swap"`` or ``"hit_and_run"``, or if the
-        assortativity fractions are invalid.
+        If ``sampler`` is not ``"swap"`` or ``"hit_and_run"``, if ``diagonal``
+        is invalid, or if a fixed diagonal is infeasible for its table.
     """
     if sampler not in _DEFAULT_WARMUP:
         raise ValueError(
@@ -412,51 +313,37 @@ def sample_full_counts(
     # Diagonal age pairs: symmetric tables with row and column sums z^k_aa
     margins_diag = np.moveaxis(Z[:, :, diag, diag], 1, -1)  # (S, A, K)
 
-    # Fixed within-stratum cells X^{kk}_ab = eta^{kk}_ab z^k_ab
+    # Fixed within-stratum cells X^{kk}_ab
     fixed_off = fixed_diag = None
-    if assortativity:
-        eta, fixed = _assortativity_array(assortativity, strata, (S, A, A))
-        if sampler == "swap" and not fixed.all():
-            missing = [k for k, f in zip(strata, fixed) if not f]
-            raise ValueError(
-                "The swap sampler fixes the whole diagonal, so every stratum "
-                f"needs an assortativity fraction; missing: {missing}. Give all "
-                "strata, or use sampler='hit_and_run' for a partly fixed diagonal."
-            )
-        fixed_off, adjusted_off, change_off = _assortative_diagonal(
-            np.moveaxis(eta[:, :, a, b], 1, -1), fixed, row_sums, col_sums
-        )
-        fixed_diag, adjusted_diag, change_diag = _assortative_diagonal(
-            np.moveaxis(eta[:, :, diag, diag], 1, -1),
-            fixed,
-            margins_diag,
-            margins_diag,
-        )
-        n_adjusted = int(adjusted_off.sum() + adjusted_diag.sum())
-        if n_adjusted:
-            warnings.warn(
-                f"The assortativity fractions are infeasible for {n_adjusted} of "
-                f"{adjusted_off.size + adjusted_diag.size} tables; their diagonal "
-                "was moved towards the independence table until feasible "
-                "(largest change of a fraction: "
-                f"{max(change_off, change_diag):.3f}).",
-                stacklevel=2,
-            )
-
-    X_off = _sample_tables(
-        key_off, row_sums, col_sums, sampler, num_warmup, diagonal=fixed_off
-    )  # (S, n_pairs, K, K)
-    X_diag = _sample_tables(
-        key_diag, margins_diag, margins_diag, sampler, num_warmup,
-        symmetric=True, diagonal=fixed_diag,
-    )  # (S, A, K, K)
+    if diagonal is not None:
+        delta = _diagonal_array(diagonal, strata, (S, A, A))  # (S, K, A, A)
+        fixed_off = np.moveaxis(delta[:, :, a, b], 1, -1)  # (S, n_pairs, K)
+        fixed_diag = np.moveaxis(delta[:, :, diag, diag], 1, -1)  # (S, A, K)
 
     # Assemble X[s, k, l, a, b]; the (b, a) table is the transpose of (a, b)
     X = np.zeros((S, K, K, A, A))
-    X_off = np.moveaxis(np.asarray(X_off), 1, -1)  # (S, K, K, n_pairs)
-    X[..., a, b] = X_off
-    X[..., b, a] = X_off.swapaxes(1, 2)
-    X[..., diag, diag] = np.moveaxis(np.asarray(X_diag), 1, -1)
+    step = S if chunk_size is None else chunk_size
+    if step < 1:
+        raise ValueError(f"chunk_size must be a positive integer, got {chunk_size}.")
+    for i, start in enumerate(
+        tqdm(range(0, S, step), desc="Sampling", disable=not progress, leave=False)
+    ):
+        draws = slice(start, start + step)
+        if chunk_size is not None:
+            key_off, key_diag = jax.random.split(jax.random.fold_in(key, i))
+        X_off = _sample_tables(
+            key_off, row_sums[draws], col_sums[draws], sampler, num_warmup,
+            diagonal=None if fixed_off is None else fixed_off[draws],
+        )  # (s, n_pairs, K, K)
+        X_diag = _sample_tables(
+            key_diag, margins_diag[draws], margins_diag[draws], sampler, num_warmup,
+            symmetric=True,
+            diagonal=None if fixed_diag is None else fixed_diag[draws],
+        )  # (s, A, K, K)
+        X_off = np.moveaxis(np.asarray(X_off), 1, -1)  # (s, K, K, n_pairs)
+        X[draws][..., a, b] = X_off
+        X[draws][..., b, a] = X_off.swapaxes(1, 2)
+        X[draws][..., diag, diag] = np.moveaxis(np.asarray(X_diag), 1, -1)
 
     return {
         f"{k}->{l}": X[:, i, j]

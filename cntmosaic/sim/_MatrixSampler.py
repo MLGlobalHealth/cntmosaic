@@ -21,6 +21,172 @@ class _StratInfo:
     labels: list[str]
 
 
+def _preprocess_population_df(
+    df: pd.DataFrame,
+    strat_var_cols: list[str] | None = None,
+    age_col: str = "age",
+    pop_col: str = "P",
+) -> tuple[NDArray, NDArray, NDArray, list[_StratInfo]]:
+    """
+    Preprocess a population DataFrame into arrays needed for matrix generation.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        DataFrame containing population sizes with columns for age,
+        population size, and optionally stratification variables.
+    strat_var_cols : list of str, optional
+        Names of columns to use as stratification variables.
+        If None, all columns except age_col and pop_col are used.
+    age_col : str, default "age"
+        Name of the column containing age values.
+    pop_col : str, default "P"
+        Name of the column containing population sizes.
+
+    Returns
+    -------
+    ref_age_dist : NDArray
+        Reference age distribution (population counts by age). Shape: (n_ages,)
+    Q : NDArray
+        Population proportion matrix Q[s, a] = P(stratum=s | age=a).
+        Shape: (n_strata, n_ages)
+    P : NDArray
+        Population counts matrix P[s, a]. Shape: (n_strata, n_ages)
+    strat_infos : list of _StratInfo
+        Stratification metadata for each stratification variable.
+
+    Raises
+    ------
+    ValueError
+        If required columns are missing.
+    """
+    if age_col not in df.columns:
+        raise ValueError(f"Age column '{age_col}' not found in DataFrame")
+    if pop_col not in df.columns:
+        raise ValueError(f"Population column '{pop_col}' not found in DataFrame")
+
+    if strat_var_cols is None:
+        strat_var_cols = [c for c in df.columns if c not in [age_col, pop_col]]
+
+    for var in strat_var_cols:
+        if var not in df.columns:
+            raise ValueError(
+                f"Stratification variable '{var}' not found in DataFrame"
+            )
+
+    ages = np.sort(df[age_col].unique())
+    n_ages = len(ages)
+    age_to_idx = {age: idx for idx, age in enumerate(ages)}
+
+    if len(strat_var_cols) == 0:
+        ref_age_dist = np.zeros(n_ages)
+        for _, row in df.iterrows():
+            age_idx = age_to_idx[row[age_col]]
+            ref_age_dist[age_idx] = row[pop_col]
+
+        Q = np.ones((1, n_ages))
+        P = ref_age_dist[np.newaxis, :]
+        return ref_age_dist, Q, P, []
+
+    strat_categories = {var: sorted(df[var].unique()) for var in strat_var_cols}
+
+    strat_infos = [
+        _StratInfo(
+            name=var,
+            n_strata=len(strat_categories[var]),
+            labels=strat_categories[var],
+        )
+        for var in strat_var_cols
+    ]
+
+    strat_tuples = list(product(*[strat_categories[var] for var in strat_var_cols]))
+    n_strata = len(strat_tuples)
+    strat_to_idx = {tup: idx for idx, tup in enumerate(strat_tuples)}
+
+    P_matrix = np.zeros((n_strata, n_ages))
+    for _, row in df.iterrows():
+        age_idx = age_to_idx[row[age_col]]
+        strat_tuple = tuple(row[var] for var in strat_var_cols)
+        if strat_tuple in strat_to_idx:
+            strat_idx = strat_to_idx[strat_tuple]
+            P_matrix[strat_idx, age_idx] = row[pop_col]
+
+    ref_age_dist = P_matrix.sum(axis=0)
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        Q = P_matrix / ref_age_dist[np.newaxis, :]
+        zero_pop_ages = ref_age_dist == 0
+        if zero_pop_ages.any():
+            Q[:, zero_pop_ages] = 1.0 / n_strata
+
+    return ref_age_dist, Q, P_matrix, strat_infos
+
+
+def _decode_stratum_index(
+    stratum_idx: int, strat_infos: list[_StratInfo]
+) -> list[int]:
+    """
+    Decode global stratum index into per-stratification category indices.
+
+    For multiple stratifications with n_1, n_2, ..., n_J categories,
+    stratum index s ∈ [0, n_1 \\times n_2 \\times ... \\times n_J) maps to
+    (k_1, k_2, ..., k_J) where k_j \\in [0, n_j).
+
+    Parameters
+    ----------
+    stratum_idx : int
+        Global stratum index.
+    strat_infos : list of _StratInfo
+        Stratification metadata.
+
+    Returns
+    -------
+    list of int
+        Category indices [k_1, k_2, ..., k_J].
+    """
+    indices = []
+    remaining = stratum_idx
+    strides: list[int] = []
+    stride = 1
+    for info in reversed(strat_infos):
+        strides.insert(0, stride)
+        stride *= info.n_strata
+    for j, info in enumerate(strat_infos):
+        idx = remaining // strides[j]
+        indices.append(idx)
+        remaining = remaining % strides[j]
+    return indices
+
+
+def _stratum_label(
+    stratum_idx: int, strat_infos: list[_StratInfo]
+) -> str:
+    """
+    Get string label for a stratum index.
+
+    For a single stratification, returns the label directly.
+    For multiple stratifications, concatenates labels with underscore.
+
+    Parameters
+    ----------
+    stratum_idx : int
+        Global stratum index.
+    strat_infos : list of _StratInfo
+        Stratification metadata.
+
+    Returns
+    -------
+    str
+        Stratum label (e.g., "Male", "Male_Urban").
+    """
+    if len(strat_infos) == 0:
+        return "All"
+    if len(strat_infos) == 1:
+        return strat_infos[0].labels[stratum_idx]
+    indices = _decode_stratum_index(stratum_idx, strat_infos)
+    return "_".join(strat_infos[j].labels[indices[j]] for j in range(len(strat_infos)))
+
+
 class MatrixSampler:
     """
     Generate synthetic contact intensity matrices from setting templates.
@@ -166,99 +332,8 @@ class MatrixSampler:
         age_col: str = "age",
         pop_col: str = "P",
     ) -> tuple[NDArray, NDArray, NDArray, list[_StratInfo]]:
-        """
-        Preprocess a population DataFrame into arrays needed for matrix generation.
-
-        Parameters
-        ----------
-        df : pd.DataFrame
-            DataFrame containing population sizes with columns for age,
-            population size, and optionally stratification variables.
-        strat_var_cols : list of str, optional
-            Names of columns to use as stratification variables.
-            If None, all columns except age_col and pop_col are used.
-        age_col : str, default "age"
-            Name of the column containing age values.
-        pop_col : str, default "P"
-            Name of the column containing population sizes.
-
-        Returns
-        -------
-        ref_age_dist : NDArray
-            Reference age distribution (population counts by age). Shape: (n_ages,)
-        Q : NDArray
-            Population proportion matrix Q[s, a] = P(stratum=s | age=a).
-            Shape: (n_strata, n_ages)
-        P : NDArray
-            Population counts matrix P[s, a]. Shape: (n_strata, n_ages)
-        strat_infos : list of _StratInfo
-            Stratification metadata for each stratification variable.
-
-        Raises
-        ------
-        ValueError
-            If required columns are missing.
-        """
-        if age_col not in df.columns:
-            raise ValueError(f"Age column '{age_col}' not found in DataFrame")
-        if pop_col not in df.columns:
-            raise ValueError(f"Population column '{pop_col}' not found in DataFrame")
-
-        if strat_var_cols is None:
-            strat_var_cols = [c for c in df.columns if c not in [age_col, pop_col]]
-
-        for var in strat_var_cols:
-            if var not in df.columns:
-                raise ValueError(
-                    f"Stratification variable '{var}' not found in DataFrame"
-                )
-
-        ages = np.sort(df[age_col].unique())
-        n_ages = len(ages)
-        age_to_idx = {age: idx for idx, age in enumerate(ages)}
-
-        if len(strat_var_cols) == 0:
-            ref_age_dist = np.zeros(n_ages)
-            for _, row in df.iterrows():
-                age_idx = age_to_idx[row[age_col]]
-                ref_age_dist[age_idx] = row[pop_col]
-
-            Q = np.ones((1, n_ages))
-            P = ref_age_dist[np.newaxis, :]
-            return ref_age_dist, Q, P, []
-
-        strat_categories = {var: sorted(df[var].unique()) for var in strat_var_cols}
-
-        strat_infos = [
-            _StratInfo(
-                name=var,
-                n_strata=len(strat_categories[var]),
-                labels=strat_categories[var],
-            )
-            for var in strat_var_cols
-        ]
-
-        strat_tuples = list(product(*[strat_categories[var] for var in strat_var_cols]))
-        n_strata = len(strat_tuples)
-        strat_to_idx = {tup: idx for idx, tup in enumerate(strat_tuples)}
-
-        P_matrix = np.zeros((n_strata, n_ages))
-        for _, row in df.iterrows():
-            age_idx = age_to_idx[row[age_col]]
-            strat_tuple = tuple(row[var] for var in strat_var_cols)
-            if strat_tuple in strat_to_idx:
-                strat_idx = strat_to_idx[strat_tuple]
-                P_matrix[strat_idx, age_idx] = row[pop_col]
-
-        ref_age_dist = P_matrix.sum(axis=0)
-
-        with np.errstate(divide="ignore", invalid="ignore"):
-            Q = P_matrix / ref_age_dist[np.newaxis, :]
-            zero_pop_ages = ref_age_dist == 0
-            if zero_pop_ages.any():
-                Q[:, zero_pop_ages] = 1.0 / n_strata
-
-        return ref_age_dist, Q, P_matrix, strat_infos
+        """Preprocess a population DataFrame; see `_preprocess_population_df`."""
+        return _preprocess_population_df(df, strat_var_cols, age_col, pop_col)
 
     # ── Stratum index / label helpers ─────────────────────────────────────────
 
@@ -270,65 +345,14 @@ class MatrixSampler:
     def _decode_stratum_index(
         self, stratum_idx: int, strat_infos: list[_StratInfo]
     ) -> list[int]:
-        """
-        Decode global stratum index into per-stratification category indices.
-
-        For multiple stratifications with n_1, n_2, ..., n_J categories,
-        stratum index s ∈ [0, n_1 \\times n_2 \\times ... \\times n_J) maps to
-        (k_1, k_2, ..., k_J) where k_j \\in [0, n_j).
-
-        Parameters
-        ----------
-        stratum_idx : int
-            Global stratum index.
-        strat_infos : list of _StratInfo
-            Stratification metadata.
-
-        Returns
-        -------
-        list of int
-            Category indices [k_1, k_2, ..., k_J].
-        """
-        indices = []
-        remaining = stratum_idx
-        strides: list[int] = []
-        stride = 1
-        for info in reversed(strat_infos):
-            strides.insert(0, stride)
-            stride *= info.n_strata
-        for j, info in enumerate(strat_infos):
-            idx = remaining // strides[j]
-            indices.append(idx)
-            remaining = remaining % strides[j]
-        return indices
+        """Decode a global stratum index; see module-level `_decode_stratum_index`."""
+        return _decode_stratum_index(stratum_idx, strat_infos)
 
     def _get_stratum_label(
         self, stratum_idx: int, strat_infos: list[_StratInfo]
     ) -> str:
-        """
-        Get string label for a stratum index.
-
-        For a single stratification, returns the label directly.
-        For multiple stratifications, concatenates labels with underscore.
-
-        Parameters
-        ----------
-        stratum_idx : int
-            Global stratum index.
-        strat_infos : list of _StratInfo
-            Stratification metadata.
-
-        Returns
-        -------
-        str
-            Stratum label (e.g., "Male", "Male_Urban").
-        """
-        if len(strat_infos) == 0:
-            return "All"
-        if len(strat_infos) == 1:
-            return strat_infos[0].labels[stratum_idx]
-        indices = self._decode_stratum_index(stratum_idx, strat_infos)
-        return "_".join(strat_infos[j].labels[indices[j]] for j in range(len(strat_infos)))
+        """Label of a stratum index; see `_stratum_label`."""
+        return _stratum_label(stratum_idx, strat_infos)
 
     # ── Template mixing and reciprocity ───────────────────────────────────────
 
