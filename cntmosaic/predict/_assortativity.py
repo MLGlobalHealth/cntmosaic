@@ -32,11 +32,15 @@ from typing import Dict, List, NamedTuple, Optional, Tuple, Union
 import jax
 import jax.numpy as jnp
 import numpy as np
-from jax.experimental import enable_x64
 from numpy.typing import ArrayLike, NDArray
 from tqdm.auto import tqdm
 
 from ._ipf import ipf_factors
+
+try:  # JAX >= 0.7: a config context manager at the top level
+    from jax import enable_x64
+except ImportError:  # older JAX
+    from jax.experimental import enable_x64
 
 _FIT_BATCH = jax.vmap(ipf_factors, in_axes=(0, 0, None, None, None))
 
@@ -200,7 +204,7 @@ def quasi_independence_tables(
     if tol is None:
         tol = 100 * float(np.finfo(np.float64).eps)
     init = np.ones((K, K)) + np.diag(np.asarray(psi, dtype=np.float64) - 1)
-    with enable_x64():
+    with enable_x64(True):
         alpha, beta, _, converged = _FIT_BATCH(
             jnp.asarray(r.reshape(-1, K)),
             jnp.asarray(c.reshape(-1, K)),
