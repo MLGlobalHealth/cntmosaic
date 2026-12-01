@@ -10,7 +10,7 @@ Internal API — not exported from ``cntmosaic.models``. Consumed by
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Protocol, runtime_checkable
+from typing import Any, Callable, Dict, List, Optional, Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -96,6 +96,8 @@ class InferenceBackend(Protocol):
         prng_key: Any,
         model: Callable,
         mcmc_result: Any,
+        num_samples: Optional[int] = None,
+        return_sites: Optional[List[str]] = None,
         **model_kwargs: Any,
     ) -> Dict[str, Any]:
         """Generate posterior predictive samples using MCMC posterior."""
@@ -108,6 +110,7 @@ class InferenceBackend(Protocol):
         guide: Callable,
         svi_result: Any,
         num_samples: int,
+        return_sites: Optional[List[str]] = None,
         **model_kwargs: Any,
     ) -> Dict[str, Any]:
         """Generate posterior predictive samples using the variational posterior."""

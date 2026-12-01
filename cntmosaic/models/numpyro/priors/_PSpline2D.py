@@ -68,17 +68,21 @@ class PSpline2D(Spline2D):
         allow greater flexibility but require stronger regularization.
     degree : int or list of int, default=3
         Degree of B-spline polynomials. Typically 3 (cubic) for smooth functions.
-    order : int, default=1
+    order : int, default=2
         Order of the difference penalty in the GMRF:
         - order=1: Penalize first differences (random walk prior)
         - order=2: Penalize second differences (smoother, more common)
         Higher orders produce smoother surfaces.
-    tau_shape : float, default=2.0
+    tau_shape : float, default=1.0
         Shape parameter for Gamma prior on precision τ. Larger values concentrate
         mass at higher precision (more smoothing). Common choices: 1.0-3.0.
-    tau_rate : float, default=0.01
-        Rate parameter for Gamma prior on precision τ. Smaller values allow
-        more flexibility. Together with tau_shape, controls prior mean = shape/rate.
+    tau_rate : float, default=1.0
+        Rate parameter for Gamma prior on precision τ. Together with tau_shape,
+        controls prior mean = shape/rate. The default Gamma(1, 1) = Exponential(1)
+        has mean 1, i.e. a coefficient marginal standard deviation of about 1
+        (the IGMRF is scaled to unit marginal variance at τ = 1). The earlier
+        default Gamma(2, 0.01) (mean 200) smoothed strongly and gave too narrow
+        credible intervals at sharp features of the contact surface.
     grid_type : {'age-age', 'diff-age'}, default='age-age'
         Grid structure for contact matrix:
         - 'age-age': Standard age-by-age contact matrix
@@ -121,8 +125,8 @@ class PSpline2D(Spline2D):
     ...     M=25,
     ...     degree=3,
     ...     order=2,
-    ...     tau_shape=2.0,
-    ...     tau_rate=0.01
+    ...     tau_shape=1.0,
+    ...     tau_rate=1.0
     ... )
     >>> prior_global.set_age_bounds(0, 80)
     >>>
@@ -151,8 +155,8 @@ class PSpline2D(Spline2D):
     ...     M=20,
     ...     degree=3,
     ...     order=2,
-    ...     tau_shape=2.0,
-    ...     tau_rate=0.01
+    ...     tau_shape=1.0,
+    ...     tau_rate=1.0
     ... )
 
     Notes
@@ -196,9 +200,9 @@ class PSpline2D(Spline2D):
         prior_type: str,
         M: Union[int, list[int]] = 30,
         degree: Union[int, list[int]] = 3,
-        order: int = 1,
-        tau_shape: float = 2.0,
-        tau_rate: float = 0.01,
+        order: int = 2,
+        tau_shape: float = 1.0,
+        tau_rate: float = 1.0,
         grid_type: str = "age-age",
         bound_ext: float = 0.05,
     ):

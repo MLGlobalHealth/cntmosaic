@@ -24,6 +24,7 @@ from ._observation import (
     build_contact_offsets,
     build_observation_grid,
     build_participant_counts,
+    filter_participant_ages,
     construct_log_P,
 )
 from ._stratification import assemble_strat_kwargs
@@ -97,6 +98,15 @@ class ContactSurveyLoader:
             data[self.col_map.z] = 0
         self.data: pd.DataFrame = data
 
+        # Participant table, kept separately so that respondents who report no
+        # contacts (and so have no rows in the merged contact table) still
+        # count towards N and the ambiguous-contact offsets.
+        participants = source.part_data.data
+        if self.col_map.z is not None and self.col_map.z not in participants.columns:
+            participants = participants.copy()
+            participants[self.col_map.z] = 0
+        self.participants: pd.DataFrame = participants
+
         self._align_age_range()
         self._df_full_cache: Optional[pd.DataFrame] = None
         self.model_data: Optional[ModelData] = None
@@ -108,6 +118,9 @@ class ContactSurveyLoader:
         )
         self.min_age: int = min_age
         self.max_age: int = max_age
+        self.participants = filter_participant_ages(
+            self.participants, self.col_map, min_age, max_age
+        )
 
     @property
     def df_full(self) -> pd.DataFrame:
@@ -118,9 +131,12 @@ class ContactSurveyLoader:
 
     def _build_df_full(self) -> pd.DataFrame:
         """Build the full Cartesian observation grid from scratch."""
-        df_n = build_participant_counts(self.data, self.col_map)
+        df_n = build_participant_counts(self.participants, self.col_map)
         df_V = build_contact_offsets(
-            self.data, self.col_map, self.smooth_amb_cnt_offsets
+            self.data,
+            self.col_map,
+            self.smooth_amb_cnt_offsets,
+            participants=self.participants,
         )
         df_y = build_contact_counts(self.data, self.col_map)
         return build_observation_grid(

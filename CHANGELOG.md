@@ -9,10 +9,19 @@
 - `IPF` class (`cntmosaic.predict`) for iterative proportional fitting, scikit-learn style (`IPF(r, c, init).fit().result_`), and the pure function `ipf_factors`, which can be used under `jax.jit` and `jax.vmap`.
 - `quasi_independence_tables` and `assortativity_measures` (`cntmosaic.predict`): the quasi-independence tables with diagonal effects for a batch of margins, and η, ρ, Gupta's Q and Newman's Q of a batch of tables.
 - `chunk_size` and `progress` arguments on `sample_full_counts`, `Predictor.predict_full_matrices` and `Predictor.spectral_radius`: sample the posterior draws in chunks to bound memory, with a progress bar. `chunk_size=None` (default) gives the same results as before.
+- `posterior_predictive_svi(replicate=True)` draws replicated data for posterior predictive checks. The observed counts are withheld, so `"obs"` is sampled from the likelihood. The default (`replicate=False`) still conditions on the data, so `"obs"` equals `y`. Quasi-likelihoods raise `ValueError`, because they have no sampler.
+- `return_sites` argument on `posterior_predictive_svi` and `posterior_predictive_mcmc`, to return only some sites (e.g. `["obs", "mu"]`).
+- Every AgeMix and GenMix model (FC, CC, FF) records the expected count per cell as the deterministic site `"mu"`. Before, only AgeMixFF did.
 
 ### Changed (breaking)
 
 - **Fixing the within-stratum fractions η by hand is removed.** `sample_full_counts` no longer takes `assortativity`; it takes `diagonal`, the fixed within-stratum counts of every table (all strata, at least three strata, feasible), and raises instead of adjusting infeasible values. Partly fixed diagonals with hit-and-run are no longer supported. `Predictor.predict_full_matrices` and `Predictor.spectral_radius` no longer take `assortativity`; use `Predictor.calibrate(psi)`.
+
+### Fixed
+
+- **`ContactSurveyLoader` now counts respondents who report no contacts.** Before, N and the ambiguous-contact totals came from the inner merge of the contact and participant tables, which drops every respondent with no contact rows. N was then too small, so contact intensities were overestimated by a factor of N(all) / N(with contacts). In COVIMOD that factor is 2.5–3.5, since 56–71% of responses report no non-household contacts. N and z now come from the participant table (same minimum-age filter); y still comes from the contacts. Ages whose respondents all report zero contacts are now kept as cells with y = 0. **Fits made with earlier versions need re-running.**
+- **Ambiguous-contact offset V now uses the total number of contacts.** In V = 1 − z/(z + y), y was summed after de-duplicating the contact table by participant. Each contact row has y = 1, so y counted respondents with contacts instead of contacts, and V came out too small wherever there were ambiguous (group) contacts. **Fits with group contacts (e.g. BICS) need re-running.**
+- `posterior_predictive_mcmc(num_samples=...)` now thins the stored draws evenly to `num_samples`. Before, `num_samples` was passed on to the model as a keyword argument.
 
 ### Changed
 
@@ -92,6 +101,7 @@ The tutorial figure helpers `save_tutorial_figure()`, `list_tutorial_figures()`,
 
 ### Changed
 
+- **`PSpline2D` defaults: `order=2`, `tau_shape=1.0`, `tau_rate=1.0`** (were `order=1`, `tau_shape=2.0`, `tau_rate=0.01`). The second-order difference penalty matches the documented model. The precision prior Gamma(1, 1) (mean 1) replaces Gamma(2, 0.01) (mean 200), which smoothed strongly: in simulations with sharp structural features (school-age and working-age boundaries) the weaker prior, together with boundary knots close to the age range (the default `bound_ext=0.05`), raised 95% coverage of the contact intensities by about 4 points without changing accuracy. **Fits that rely on the defaults change**, including the default priors of `AgeMixFC` and `GenMixFC`; pass `order=1, tau_shape=2.0, tau_rate=0.01` to reproduce earlier results.
 - **Participants whose age lies outside `age_group_specs` are dropped**, with one warning giving the count. Previously they were left in the data with a missing age group: excluded from the point estimate, but drawn by the bootstrap, where they made every replicate fail ("insufficient sample sizes").
 - **`SocialMix` no longer modifies the containers you pass in.** It works on copies, and always re-bins single-year ages, so refitting the same `ParticipantData` with different age groups now gives correct results.
 - **The bootstrap no longer silently drops replicates on unexpected errors.** Only degenerate resamples (`ValueError`, `ZeroDivisionError`, `FloatingPointError`) count as failed iterations; any other error is raised.
@@ -99,6 +109,7 @@ The tutorial figure helpers `save_tutorial_figure()`, `list_tutorial_figures()`,
 
 ### Fixed
 
+- **`ContactSampler` random effects were drawn per cell, not per participant.** With `random_effects=True`, every participant x contact-age cell (and every contact stratum, which is drawn in a separate call) got its own Gamma(shape, rate) multiplier, so the counts were independent negative binomial cells. Each participant now gets a single multiplier $\gamma_i$, shared by all of their contact ages and contact strata, so that $y_{ib} \sim \text{Poisson}(m_{ab}\gamma_i)$ as documented. Contacts simulated with `random_effects=True` change for a given seed. `ContactSampler` also resets the index of `df_part`.
 - **Demographic multipliers out of order in `GenMix*` models.** With a FULL stratification variable followed by another variable (e.g. `strat_var_cols=["gender", "ethn"]` on both sides), `StratificationData.compute_demopty` returned the multipliers in (source strata, target strata) order, while `log_delta` and the full labels interleave source and target per variable. The model therefore subtracted the wrong population offset from most cross-strata blocks, and the fitted matrices were not reciprocal. The multipliers are now built from the full labels, row by row. **Fits with two or more stratification variables must be rerun.** Single-variable fits, and fits in which only the last variable is FULL, are unaffected. See `docs/dev_docs/bug_multiplier_ordering.md`.
 - **Stratum order.** With two or more participant stratification variables, `SocialMix` (and `Prem2`) filed point estimates under the wrong stratum labels, and they disagreed with the bootstrap. Results for two or more participant strata change.
 - **Unused contact categories.** A contact stratification variable with an unused category raised an `IndexError`.

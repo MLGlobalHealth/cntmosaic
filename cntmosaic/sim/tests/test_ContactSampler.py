@@ -156,3 +156,42 @@ def test_full_reproducible_across_hash_seeds(hashseeds):
         )
         digests.append(out.stdout.strip())
     assert digests[0] == digests[1]
+
+
+def _implied_effects(df_part, cint_matrices, random_effects, scale=1e6):
+    """y / lambda per contact record, with intensities so large that the
+    Poisson noise is negligible: the ratio is then the participant's effect."""
+    big = {k: v * scale for k, v in cint_matrices.items()}
+    df_cnt = ContactSampler(df_part, big, random_effects=random_effects).sample(seed=3)
+    df = df_cnt.merge(df_part[["id", "age", "region"]], on="id")
+    lam = np.array([
+        big[f"{src}->{tgt}"][int(a), int(b)]
+        for src, tgt, a, b in zip(df["region"], df["cnt_region"], df["age"], df["cnt_age"])
+    ])
+    df["ratio"] = df["y"] / lam
+    return df[lam > 1e5]  # Poisson noise below 0.3%
+
+
+def test_random_effect_shared_within_participant(generate_full):
+    """One Gamma(5, 5) effect per participant, shared across contact ages and strata."""
+    df_part, cint_matrices = generate_full
+    df = _implied_effects(df_part, cint_matrices, random_effects=True)
+
+    # Within a participant the ratio is constant (only Poisson noise, below 0.3%)
+    within_cv = df.groupby("id")["ratio"].agg(lambda r: r.std() / r.mean())
+    assert within_cv.max() < 0.02
+    # ... including across the two contact strata
+    by_stratum = df.groupby(["id", "cnt_region"])["ratio"].mean().unstack().dropna()
+    assert np.allclose(by_stratum["Urban"], by_stratum["Rural"], rtol=0.02)
+
+    # Across participants the effects follow Gamma(5, 5): mean 1, variance 0.2
+    effects = df.groupby("id")["ratio"].mean()
+    assert abs(effects.mean() - 1.0) < 0.05
+    assert abs(effects.var() - 0.2) < 0.05
+
+
+def test_no_random_effect(generate_full):
+    """Without random effects the contacts have mean exactly the intensity."""
+    df_part, cint_matrices = generate_full
+    df = _implied_effects(df_part, cint_matrices, random_effects=False)
+    assert np.allclose(df["ratio"], 1.0, atol=0.02)
