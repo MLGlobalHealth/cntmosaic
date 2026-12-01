@@ -7,9 +7,9 @@
 
 <p align="center">
   <a href="https://github.com/MLGlobalHealth/cntmosaic/actions"><img alt="CI" src="https://github.com/MLGlobalHealth/cntmosaic/workflows/CI/badge.svg"></a>
-  <a href="https://codecov.io/gh/ShozenD/cntmosaic"><img alt="codecov" src="https://codecov.io/gh/ShozenD/cntmosaic/graph/badge.svg?token=9U271V3D3H"></a>
+  <a href="https://app.codecov.io/gh/MLGlobalHealth/cntmosaic"><img alt="codecov" src="https://codecov.io/gh/MLGlobalHealth/cntmosaic/graph/badge.svg"></a>
   <a href="https://cntmosaic-docs.readthedocs.io/en/latest/"><img alt="Documentation" src="https://img.shields.io/readthedocs/cntmosaic-docs/latest"></a>
-  <a href="https://github.com/MLGlobalHealth/cntmosaic"><img alt="Python 3.10–3.12" src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue"></a>
+  <a href="https://github.com/MLGlobalHealth/cntmosaic"><img alt="Python 3.11–3.13" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue"></a>
   <a href="LICENSE"><img alt="License: BSD 3-Clause" src="https://img.shields.io/badge/License-BSD%203--Clause-blue.svg"></a>
   <a href="https://arxiv.org/abs/2605.06742"><img alt="arXiv" src="https://img.shields.io/badge/arXiv-2605.06742-b31b1b.svg"></a>
 </p>
@@ -93,7 +93,7 @@ The Bayesian models use the same data containers. The [tutorials](#tutorials) sh
 
 ## Installation
 
-`cntmosaic` is not yet on PyPI. Install it from source; Python 3.10–3.12 are tested.
+`cntmosaic` is not yet on PyPI. Install it from source; Python 3.11–3.13 are tested.
 
 ```bash
 git clone https://github.com/MLGlobalHealth/cntmosaic.git

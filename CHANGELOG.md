@@ -19,6 +19,7 @@
 
 ### Changed (breaking)
 
+- Python 3.11 or newer is now required (`requires-python = ">=3.11"`). CI tests Python 3.11, 3.12 and 3.13; 3.10 is no longer tested.
 - **Fixing the within-stratum fractions η by hand is removed.** `sample_full_counts` no longer takes `assortativity`; it takes `diagonal`, the fixed within-stratum counts of every table (all strata, at least three strata, feasible), and raises instead of adjusting infeasible values. Partly fixed diagonals with hit-and-run are no longer supported. `Predictor.predict_full_matrices` and `Predictor.spectral_radius` no longer take `assortativity`; use `Predictor.calibrate(psi)`.
 
 ### Fixed

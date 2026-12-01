@@ -9,11 +9,9 @@ authors = [
 ]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.8",
-  "Programming Language :: Python :: 3.9",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "License :: OSI Approved :: BSD License",
   "Operating System :: OS Independent",
   "Intended Audience :: Science/Research",
@@ -24,7 +22,7 @@ description = "A Python package for modelling, simulating, and visualising socia
 license = {file = "LICENSE"}
 name = "cntmosaic"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 version = "0.6.0"
 
 dependencies = [
@@ -120,12 +118,12 @@ exclude = '''
 '''
 include = '\.pyi?$'
 line-length = 88
-target-version = ['py38', 'py39', 'py310', 'py311', 'py312']
+target-version = ['py311', 'py312', 'py313']
 
 [tool.mypy]
 disallow_untyped_defs = false
 ignore_missing_imports = true
-python_version = "3.8"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 
