@@ -8,7 +8,7 @@ any operating system and requires nothing beyond a working Python installation.
 Prerequisites
 -------------
 
-- **Python 3.10 or later.** If you do not have Python, download it from
+- **Python 3.11 or later.** If you do not have Python, download it from
   `python.org <https://www.python.org/downloads/>`_.
 - A **terminal** (macOS/Linux) or **Command Prompt / PowerShell** (Windows).
 

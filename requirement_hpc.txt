@@ -6,7 +6,7 @@ arro3-core==0.4.6
 asttokens @ file:///home/conda/feedstock_root/build_artifacts/asttokens_1733250440834/work
 attrs==25.3.0
 click==8.1.8
--e git+ssh://git@github.com/ShozenD/cntmosaic.git@6c88073aee055e0e2c768e2f98c529ce42a46694#egg=cntmosaic
+-e git+ssh://git@github.com/MLGlobalHealth/cntmosaic.git@6c88073aee055e0e2c768e2f98c529ce42a46694#egg=cntmosaic
 comm @ file:///home/conda/feedstock_root/build_artifacts/comm_1733502965406/work
 debugpy @ file:///home/conda/feedstock_root/build_artifacts/debugpy_1744321241074/work
 decorator @ file:///home/conda/feedstock_root/build_artifacts/decorator_1740384970518/work
