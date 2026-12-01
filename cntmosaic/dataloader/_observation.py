@@ -6,7 +6,7 @@ independently testable and to support the ContactSurveyLoader pipeline.
 """
 
 import warnings
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -17,7 +17,12 @@ from ._utils import gaussian_smooth_by_group
 
 
 def build_participant_counts(data: pd.DataFrame, col_spec: ColumnSpec) -> pd.DataFrame:
-    """Aggregate participant counts (N) by age and stratification variables."""
+    """Aggregate participant counts (N) by age and stratification variables.
+
+    Pass the participant table, not the merged participant-contact table:
+    respondents who report no contacts have no rows in the latter and would
+    be left out of N.
+    """
     df_n = (
         data.groupby(col_spec.strat_vars_n, observed=False)
         .agg(N=(col_spec.id_col, "nunique"))
@@ -27,35 +32,60 @@ def build_participant_counts(data: pd.DataFrame, col_spec: ColumnSpec) -> pd.Dat
 
 
 def build_contact_offsets(
-    data: pd.DataFrame, col_spec: ColumnSpec, smooth: bool
+    data: pd.DataFrame,
+    col_spec: ColumnSpec,
+    smooth: bool,
+    participants: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
     """
     Compute ambiguous contact offsets (V) by age and stratification variables.
 
     Returns a DataFrame with column 'V' where V = 1 when no ambiguous contacts
     are present, or V = 1 - z/(z+y) otherwise.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Merged participant-contact table (source of y).
+    col_spec : ColumnSpec
+        Column mapping specification.
+    smooth : bool
+        Smooth V over age within strata.
+    participants : pd.DataFrame, optional
+        Participant table (source of the ambiguous counts z). When given,
+        respondents without reported contacts contribute their z too. When
+        omitted, z is taken from `data` (previous behaviour).
     """
+    part_src = data if participants is None else participants
+
     # No ambiguous contacts: V = 1.0 everywhere
     if col_spec.z is None:
-        df_V = build_participant_counts(data, col_spec).drop(columns=["N"])
+        df_V = build_participant_counts(part_src, col_spec).drop(columns=["N"])
         df_V["V"] = 1.0
         return df_V
 
     df_z = (
-        data[[col_spec.id_col] + col_spec.strat_vars_n + [col_spec.z]]
+        part_src[[col_spec.id_col] + col_spec.strat_vars_n + [col_spec.z]]
         .drop_duplicates()
         .groupby(col_spec.strat_vars_n, observed=False)[col_spec.z]
         .sum()
         .reset_index()
     )
+    # Total reported contacts per cell. Sum over every contact row: rows are
+    # individual contacts, so de-duplicating by participant would count
+    # respondents rather than contacts.
     df_yz = (
-        data[[col_spec.id_col] + col_spec.strat_vars_n + [col_spec.y]]
-        .drop_duplicates()
-        .groupby(col_spec.strat_vars_n, observed=False)[col_spec.y]
+        data.groupby(col_spec.strat_vars_n, observed=False)[col_spec.y]
         .sum()
         .reset_index()
     )
-    df_V = df_yz.merge(df_z, on=col_spec.strat_vars_n, how="left")
+    if participants is None:
+        df_V = df_yz.merge(df_z, on=col_spec.strat_vars_n, how="left")
+    else:
+        # Keep cells whose respondents report only ambiguous contacts.
+        df_V = df_yz.merge(df_z, on=col_spec.strat_vars_n, how="outer")
+        df_V[col_spec.y] = df_V[col_spec.y].fillna(0)
+        df_V[col_spec.z] = df_V[col_spec.z].fillna(0)
     df_V["V"] = 1 - df_V[col_spec.z] / (df_V[col_spec.z] + df_V[col_spec.y])
     df_V["V"] = np.where(df_V["V"] == 0, 1.0 / (df_V[col_spec.z] + 1.0), df_V["V"])
     df_V.fillna({"V": 1.0}, inplace=True)
@@ -202,6 +232,19 @@ def construct_log_P(pop_df: pd.DataFrame, col_spec: ColumnSpec) -> NDArray:
         P = pop_df[col_spec.P].to_numpy()[np.newaxis, :]  # shape (1, A) or (1, B)
 
     return np.log(P)
+
+
+def filter_participant_ages(
+    participants: pd.DataFrame, col_spec: ColumnSpec, min_age: int, max_age: int
+) -> pd.DataFrame:
+    """Keep participants whose age lies in [min_age, max_age]."""
+    age = participants[col_spec.part_age]
+    if col_spec.part_age_grp:
+        left = age.apply(lambda iv: iv.left).astype(float)
+        mask = left >= min_age
+    else:
+        mask = (age >= min_age) & (age <= max_age)
+    return participants[mask].copy()
 
 
 def align_age_range(

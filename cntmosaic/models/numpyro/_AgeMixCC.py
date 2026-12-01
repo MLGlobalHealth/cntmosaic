@@ -41,7 +41,7 @@ class AgeMixCCNumPyroMixin:
 
         aggregated_log_cint = log_cint[cid, did]
 
-        mu = jnp.exp(aggregated_log_cint + repeat_effect + log_N + log_V)
+        mu = numpyro.deterministic("mu", jnp.exp(aggregated_log_cint + repeat_effect + log_N + log_V))
 
         if self.likelihood == "poisson":
             with plate("data", len_y):

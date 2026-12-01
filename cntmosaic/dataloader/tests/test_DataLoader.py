@@ -861,3 +861,69 @@ class TestAuxColsBayesianPath:
         np.testing.assert_array_equal(with_aux.aid, plain.aid)
         np.testing.assert_array_equal(with_aux.bid, plain.bid)
         np.testing.assert_allclose(with_aux.log_N, plain.log_N)
+
+
+class TestZeroContactRespondents:
+    """Respondents who report no contacts must still count towards N."""
+
+    @staticmethod
+    def _loader(df_part, df_cnt, df_pop):
+        part_data = ParticipantData(data=df_part, id_col="id", age_col="age")
+        cnt_data = ContactData(data=df_cnt, id_col="id", age_col="cnt_age")
+        pop_data = PopulationData(data=df_pop, age_col="age", size_col="P")
+        return ContactSurveyLoader.from_containers(part_data, cnt_data, pop_data)
+
+    def test_N_counts_all_respondents(self, data_single):
+        df_part, df_cnt, df_pop = data_single
+        # Drop every contact of a third of the respondents
+        silent = df_part["id"].iloc[::3]
+        df_cnt = df_cnt[~df_cnt["id"].isin(silent)]
+
+        loader = self._loader(df_part, df_cnt, df_pop)
+        df_full = loader.df_full
+        n_cells = df_full.drop_duplicates(["part_age"])
+        in_range = df_part["age"].between(loader.min_age, loader.max_age)
+
+        assert n_cells["N"].sum() == in_range.sum()
+        assert df_full["y"].sum() == df_cnt["id"].isin(df_part.loc[in_range, "id"]).sum()
+
+    def test_age_with_only_silent_respondents_is_kept(self, data_single):
+        df_part, df_cnt, df_pop = data_single
+        age = int(df_part["age"].median())
+        df_cnt = df_cnt[~df_cnt["id"].isin(df_part.loc[df_part["age"] == age, "id"])]
+
+        df_full = self._loader(df_part, df_cnt, df_pop).df_full
+        at_age = df_full[df_full["part_age"] == age]
+
+        assert len(at_age) > 0
+        assert at_age["y"].sum() == 0
+        assert at_age["N"].iloc[0] == (df_part["age"] == age).sum()
+
+
+def test_ambiguous_contact_offset_uses_total_contacts(data_single):
+    """V = 1 - z / (z + y) with y the total number of reported contacts."""
+    df_part, df_cnt, df_pop = data_single
+    df_part = df_part.copy()
+    rng = np.random.default_rng(0)
+    df_part["z"] = rng.poisson(2.0, len(df_part)) * (rng.uniform(size=len(df_part)) < 0.3)
+
+    part_data = ParticipantData(data=df_part, id_col="id", age_col="age", amb_cnt_col="z")
+    cnt_data = ContactData(data=df_cnt, id_col="id", age_col="cnt_age")
+    pop_data = PopulationData(data=df_pop, age_col="age", size_col="P")
+    loader = ContactSurveyLoader.from_containers(
+        part_data, cnt_data, pop_data, smooth_amb_cnt_offsets=False
+    )
+    df_full = loader.df_full.drop_duplicates(["part_age"]).set_index("part_age")
+
+    in_range = df_part["age"].between(loader.min_age, loader.max_age)
+    part = df_part[in_range]
+    z = part.groupby("age")["z"].sum()
+    y = df_cnt[df_cnt["id"].isin(part["id"])].merge(part[["id", "age"]], on="id").groupby("age").size()
+    y = y.reindex(z.index, fill_value=0)
+    expected = 1 - z / (z + y)
+    expected = expected.where(expected != 0, 1.0 / (z + 1.0)).fillna(1.0)
+
+    ages = expected.index.intersection(df_full.index)
+    assert len(ages) > 10
+    assert (expected.loc[ages] < 1).any()
+    np.testing.assert_allclose(df_full.loc[ages, "V"].to_numpy(), expected.loc[ages].to_numpy())
