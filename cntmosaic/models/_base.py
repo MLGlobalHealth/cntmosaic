@@ -9,7 +9,7 @@ imported here to avoid circular imports.
 
 import warnings
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Dict, Literal, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional
 
 from jax.random import PRNGKey
 
@@ -272,16 +272,24 @@ class ContactModel(ABC):
         self,
         prng_key: PRNGKey,
         num_samples: int = 5_000,
+        return_sites: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Generate posterior predictive samples from MCMC results.
+
+        The observed counts are not passed to the model, so the ``"obs"`` site
+        holds replicated data drawn from the likelihood.
 
         Parameters
         ----------
         prng_key : jax.random.PRNGKey
             Random number generator key.
         num_samples : int, default=5_000
-            Number of posterior predictive samples to draw.
+            Number of posterior predictive samples to draw. If smaller than the
+            number of stored MCMC draws, the draws are thinned evenly.
+        return_sites : list of str, optional
+            Sites to return (e.g. ``["obs", "mu"]``). ``None`` returns the
+            sampled and deterministic sites.
 
         Returns
         -------
@@ -293,7 +301,11 @@ class ContactModel(ABC):
                 "MCMC inference has not been run. Call run_inference_mcmc() first."
             )
         return self._get_backend().posterior_predictive_mcmc(
-            prng_key, self.model, self._mcmc_result, num_samples=num_samples
+            prng_key,
+            self.model,
+            self._mcmc_result,
+            num_samples=num_samples,
+            return_sites=return_sites,
         )
 
     def posterior_predictive_svi(
@@ -301,6 +313,8 @@ class ContactModel(ABC):
         prng_key: PRNGKey,
         guide: Optional[Callable] = None,
         num_samples: int = 1_000,
+        replicate: bool = False,
+        return_sites: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Generate posterior predictive samples from SVI results.
@@ -314,6 +328,16 @@ class ContactModel(ABC):
             ``None`` (the stored guide from the most recent SVI run).
         num_samples : int, default=1_000
             Number of posterior predictive samples to draw.
+        replicate : bool, default=False
+            If ``False`` the model is conditioned on the observed counts, so
+            ``"obs"`` equals the data (this is what posterior summaries need).
+            If ``True`` the observed counts are withheld and ``"obs"`` holds
+            replicated data drawn from the likelihood, as required for
+            posterior predictive checks. Not available for quasi-likelihoods,
+            which have no sampler.
+        return_sites : list of str, optional
+            Sites to return (e.g. ``["obs", "mu"]``). ``None`` returns the
+            sampled and deterministic sites.
 
         Returns
         -------
@@ -325,11 +349,31 @@ class ContactModel(ABC):
                 "SVI inference has not been run. Call run_inference_svi() first."
             )
         _guide = guide if guide is not None else self._guide
+        if replicate:
+            likelihood = getattr(self, "likelihood", None)
+            if likelihood in ("quasipoisson", "quasinegbin"):
+                raise ValueError(
+                    f"replicate=True is not available for the '{likelihood}' "
+                    "likelihood, which has no sampler."
+                )
+            return self._get_backend().posterior_predictive_svi(
+                prng_key,
+                self.model,
+                _guide,
+                self._svi_result,
+                num_samples=num_samples,
+                return_sites=return_sites,
+            )
         # Pass observed y so that numpyro.sample("obs", dist, obs=y) receives a
         # non-None value. Without this, Predictive runs the model with y=None,
         # which makes NumPyro treat "obs" as unobserved and call dist.sample() —
         # which fails for quasi-likelihoods that intentionally have no sampler.
         return self._get_backend().posterior_predictive_svi(
-            prng_key, self.model, _guide, self._svi_result, num_samples=num_samples,
+            prng_key,
+            self.model,
+            _guide,
+            self._svi_result,
+            num_samples=num_samples,
+            return_sites=return_sites,
             y=getattr(self, "y", None),
         )

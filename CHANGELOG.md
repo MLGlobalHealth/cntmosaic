@@ -6,6 +6,17 @@
 
 - **`ContactData` keeps the contact count column.** When the contacts DataFrame already has a count column (`cnt_col`, default `"y"`), its values are now used as-is, so a row can stand for several contacts. Before, preprocessing kept only the id, age and stratification columns, so the count column was dropped and replaced by ones. Each row then counted as one contact, which underestimated contact intensities for count-format data such as `ContactSampler` output. The bug dates from the container refactor (`ead49ea`). Rows with a missing count are now dropped with a warning, and negative or non-numeric counts raise `ValueError`. Data with one row per contact and no count column are unaffected.
 
+### Added
+
+- `posterior_predictive_svi(replicate=True)` draws replicated data for posterior predictive checks. The observed counts are withheld, so `"obs"` is sampled from the likelihood. The default (`replicate=False`) still conditions on the data, so `"obs"` equals `y`. Quasi-likelihoods raise `ValueError`, because they have no sampler.
+- `return_sites` argument on `posterior_predictive_svi` and `posterior_predictive_mcmc`, to return only some sites (e.g. `["obs", "mu"]`).
+- Every AgeMix and GenMix model (FC, CC, FF) records the expected count per cell as the deterministic site `"mu"`. Before, only AgeMixFF did.
+
+### Fixed
+
+- **`ContactSurveyLoader` now counts respondents who report no contacts.** Before, N and the ambiguous-contact totals came from the inner merge of the contact and participant tables, which drops every respondent with no contact rows. N was then too small, so contact intensities were overestimated by a factor of N(all) / N(with contacts). In COVIMOD that factor is 2.5–3.5, since 56–71% of responses report no non-household contacts. N and z now come from the participant table (same minimum-age filter); y still comes from the contacts. Ages whose respondents all report zero contacts are now kept as cells with y = 0. **Fits made with earlier versions need re-running.**
+- **Ambiguous-contact offset V now uses the total number of contacts.** In V = 1 − z/(z + y), y was summed after de-duplicating the contact table by participant. Each contact row has y = 1, so y counted respondents with contacts instead of contacts, and V came out too small wherever there were ambiguous (group) contacts. **Fits with group contacts (e.g. BICS) need re-running.**
+- `posterior_predictive_mcmc(num_samples=...)` now thins the stored draws evenly to `num_samples`. Before, `num_samples` was passed on to the model as a keyword argument.
 ### Changed
 
 - **`MatrixSampler.generate_partial` now sums the full matrices.** `generate_partial` and `generate_partial_from_df` return $m^{s,.}_{a,b} = \sum_t m^{s,t}_{a,b}$, where $m^{s,t}$ are the matrices that `generate_full` gives with the same seed and `assortativity=0`. Before, each stratum got its own independent deviation, so the partial and full matrices did not describe the same population. Signatures are unchanged, but seeded outputs differ from earlier versions.
