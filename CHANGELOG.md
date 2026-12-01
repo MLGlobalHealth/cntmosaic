@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **`ContactData` keeps the contact count column.** When the contacts DataFrame already has a count column (`cnt_col`, default `"y"`), its values are now used as-is, so a row can stand for several contacts. Before, preprocessing kept only the id, age and stratification columns, so the count column was dropped and replaced by ones. Each row then counted as one contact, which underestimated contact intensities for count-format data such as `ContactSampler` output. The bug dates from the container refactor (`ead49ea`). Rows with a missing count are now dropped with a warning, and negative or non-numeric counts raise `ValueError`. Data with one row per contact and no count column are unaffected.
+
 ### Changed
 
 - **`MatrixSampler.generate_partial` now sums the full matrices.** `generate_partial` and `generate_partial_from_df` return $m^{s,.}_{a,b} = \sum_t m^{s,t}_{a,b}$, where $m^{s,t}$ are the matrices that `generate_full` gives with the same seed and `assortativity=0`. Before, each stratum got its own independent deviation, so the partial and full matrices did not describe the same population. Signatures are unchanged, but seeded outputs differ from earlier versions.

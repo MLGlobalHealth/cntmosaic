@@ -39,8 +39,10 @@ class ContactData:
         Stratification variable column name(s) for contacts.
         Can be a single string or list of strings. Examples: 'setting', ['setting', 'duration'].
     cnt_col : str, default='y'
-        Name of the column for contact counts/indicators. If not present in data,
-        it will be automatically created and initialized to 1 (one contact per row).
+        Name of the column for contact counts/indicators. If present in data, its
+        values are kept as the number of contacts each row represents (non-negative
+        numbers). If not present, it is created and initialized to 1 (one contact
+        per row).
 
     Properties
     ----------
@@ -281,6 +283,7 @@ class ContactData:
             self.age_max_col,
             self.age_grp_col,
             self.strat_var_cols,
+            self.cnt_col,
         )
 
     @property

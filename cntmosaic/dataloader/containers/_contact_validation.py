@@ -19,6 +19,7 @@ def validate_contact_data(
     age_max_col: Optional[str],
     age_grp_col: Optional[str],
     strat_var_cols: List[str],
+    cnt_col: Optional[str] = None,
 ) -> None:
     """
     Run all domain validation checks on a preprocessed contact DataFrame.
@@ -41,11 +42,13 @@ def validate_contact_data(
     strat_var_cols : List[str]
         Original stratification variable column names (already normalised to
         a list); used only to verify expected renamed columns are present.
+    cnt_col : Optional[str]
+        Contact count column; checked to be numeric and non-negative.
 
     Raises
     ------
     ValueError
-        If age values are invalid (negative or non-numeric).
+        If age values or contact counts are invalid (negative or non-numeric).
     TypeError
         If age-group column is not categorical with pd.IntervalIndex categories.
     """
@@ -58,6 +61,9 @@ def validate_contact_data(
 
     if age_grp_col:
         _validate_age_groups(data, age_grp_col)
+
+    if cnt_col:
+        _validate_counts(data, cnt_col)
 
 
 # ---------------------------------------------------------------------------
@@ -120,4 +126,24 @@ def _validate_age_groups(data: pd.DataFrame, age_grp_col: str) -> None:
         raise TypeError(
             f"Column '{age_grp_col}' must have pd.IntervalIndex categories.\n"
             f"  Got: {type(col.cat.categories)}"
+        )
+
+
+def _validate_counts(data: pd.DataFrame, cnt_col: str) -> None:
+    """Raise ValueError if the contact count column is non-numeric or negative."""
+    counts = data[cnt_col]
+
+    if not pd.api.types.is_numeric_dtype(counts):
+        raise ValueError(
+            f"Contact count column '{cnt_col}' must contain numeric values.\n"
+            f"  Current dtype: {counts.dtype}\n"
+            f"  Hint: convert contact counts to integer type."
+        )
+
+    if (counts < 0).any():
+        negative_indices = data[counts < 0].index[:5].tolist()
+        raise ValueError(
+            f"Contact count column '{cnt_col}' contains negative values.\n"
+            f"  Rows with negative values: {negative_indices}\n"
+            f"  Values: {counts[counts < 0].head().tolist()}"
         )
