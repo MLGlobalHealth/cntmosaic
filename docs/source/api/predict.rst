@@ -23,6 +23,23 @@ Utility Functions
 
 .. autofunction:: cntmosaic.predict.spectral_radius
 
+Assortativity
+-------------
+
+.. autofunction:: cntmosaic.predict.quasi_independence_tables
+
+.. autofunction:: cntmosaic.predict.assortativity_measures
+
+.. autoclass:: cntmosaic.predict.AssortativityMeasures
+
+Iterative Proportional Fitting
+------------------------------
+
+.. autoclass:: cntmosaic.predict.IPF
+    :members:
+
+.. autofunction:: cntmosaic.predict.ipf_factors
+
 Transportation Polytope Sampler
 -------------------------------
 

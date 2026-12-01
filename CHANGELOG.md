@@ -8,6 +8,11 @@
 
 ### Added
 
+- `Predictor.calibrate(psi)` sets the assortativity of the predicted fully-stratified tables by diagonal effects ψ (supplement C.7). For each table it fits the quasi-independence table with diagonal effects ψ by IPF, and `predict_full_matrices` then fixes the table's diagonal at that table's diagonal, which is always feasible. `per_draw=True` (default) fits every posterior draw and age pair; `per_draw=False` fits the posterior-mean margins once per age pair and uses the same within-stratum proportions for every draw, moving infeasible diagonals towards proportionate mixing (with a warning). With two strata the calibrated tables are returned directly. `Predictor.info()` prints and returns Gupta's Q, Newman's assortativity coefficient, and η_k and ρ_k per stratum, for contacts summed over all age pairs; `Predictor.reset_calibration()` removes the calibration.
+- `FullStratifier` (`cntmosaic.sim`) builds fully-stratified contact matrices from the output of `MatrixSampler.generate_partial()` and a population DataFrame. For each age pair it fits the quasi-independence table with diagonal effects ψ (supplement C.7, D.5) for a ≥ b only, and fills (b, a) by reciprocity. ψ is per composite stratum, as a dict or an array; without ψ the independence tables are computed in closed form (proportionate mixing). It also stores η^{k,k}_{a,b}, Gupta's Q and Newman's assortativity coefficient for every age pair. The output keys match `generate_full()`.
+- `IPF` class (`cntmosaic.predict`) for iterative proportional fitting, scikit-learn style (`IPF(r, c, init).fit().result_`), and the pure function `ipf_factors`, which can be used under `jax.jit` and `jax.vmap`.
+- `quasi_independence_tables` and `assortativity_measures` (`cntmosaic.predict`): the quasi-independence tables with diagonal effects for a batch of margins, and η, ρ, Gupta's Q and Newman's Q of a batch of tables.
+- `chunk_size` and `progress` arguments on `sample_full_counts`, `Predictor.predict_full_matrices` and `Predictor.spectral_radius`: sample the posterior draws in chunks to bound memory, with a progress bar. `chunk_size=None` (default) gives the same results as before.
 - `posterior_predictive_svi(replicate=True)` draws replicated data for posterior predictive checks. The observed counts are withheld, so `"obs"` is sampled from the likelihood. The default (`replicate=False`) still conditions on the data, so `"obs"` equals `y`. Quasi-likelihoods raise `ValueError`, because they have no sampler.
 - `return_sites` argument on `posterior_predictive_svi` and `posterior_predictive_mcmc`, to return only some sites (e.g. `["obs", "mu"]`).
 - Every AgeMix and GenMix model (FC, CC, FF) records the expected count per cell as the deterministic site `"mu"`. Before, only AgeMixFF did.
@@ -15,12 +20,14 @@
 ### Changed (breaking)
 
 - Python 3.11 or newer is now required (`requires-python = ">=3.11"`). CI tests Python 3.11, 3.12 and 3.13; 3.10 is no longer tested.
+- **Fixing the within-stratum fractions η by hand is removed.** `sample_full_counts` no longer takes `assortativity`; it takes `diagonal`, the fixed within-stratum counts of every table (all strata, at least three strata, feasible), and raises instead of adjusting infeasible values. Partly fixed diagonals with hit-and-run are no longer supported. `Predictor.predict_full_matrices` and `Predictor.spectral_radius` no longer take `assortativity`; use `Predictor.calibrate(psi)`.
 
 ### Fixed
 
 - **`ContactSurveyLoader` now counts respondents who report no contacts.** Before, N and the ambiguous-contact totals came from the inner merge of the contact and participant tables, which drops every respondent with no contact rows. N was then too small, so contact intensities were overestimated by a factor of N(all) / N(with contacts). In COVIMOD that factor is 2.5–3.5, since 56–71% of responses report no non-household contacts. N and z now come from the participant table (same minimum-age filter); y still comes from the contacts. Ages whose respondents all report zero contacts are now kept as cells with y = 0. **Fits made with earlier versions need re-running.**
 - **Ambiguous-contact offset V now uses the total number of contacts.** In V = 1 − z/(z + y), y was summed after de-duplicating the contact table by participant. Each contact row has y = 1, so y counted respondents with contacts instead of contacts, and V came out too small wherever there were ambiguous (group) contacts. **Fits with group contacts (e.g. BICS) need re-running.**
 - `posterior_predictive_mcmc(num_samples=...)` now thins the stored draws evenly to `num_samples`. Before, `num_samples` was passed on to the model as a keyword argument.
+
 ### Changed
 
 - **`MatrixSampler.generate_partial` now sums the full matrices.** `generate_partial` and `generate_partial_from_df` return $m^{s,.}_{a,b} = \sum_t m^{s,t}_{a,b}$, where $m^{s,t}$ are the matrices that `generate_full` gives with the same seed and `assortativity=0`. Before, each stratum got its own independent deviation, so the partial and full matrices did not describe the same population. Signatures are unchanged, but seeded outputs differ from earlier versions.
