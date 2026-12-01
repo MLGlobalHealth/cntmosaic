@@ -25,7 +25,11 @@ def single_large_sample():
     """Generate a large sample with single stratification (no stratification)."""
     # Define stratification
     strat = Stratification(
-        name="general", n_strata=1, labels=["All"], ref_age_dist=df_age_dist.P.values
+        name="general",
+        n_strata=1,
+        labels=["All"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -55,7 +59,11 @@ def single_coarse_large_sample():
     """Generate a large sample with single stratification (no stratification)."""
     # Define stratification
     strat = Stratification(
-        name="general", n_strata=1, labels=["All"], ref_age_dist=df_age_dist.P.values
+        name="general",
+        n_strata=1,
+        labels=["All"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -95,7 +103,11 @@ def single_small_sample():
     """Generate a small sample with single stratification (no stratification)."""
     # Define stratification
     strat = Stratification(
-        name="general", n_strata=1, labels=["All"], ref_age_dist=df_age_dist.P.values
+        name="general",
+        n_strata=1,
+        labels=["All"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -125,7 +137,11 @@ def single_coarse_coarse_small():
     """Generate a small sample with single stratification (no stratification)."""
     # Define stratification
     strat = Stratification(
-        name="general", n_strata=1, labels=["All"], ref_age_dist=df_age_dist.P.values
+        name="general",
+        n_strata=1,
+        labels=["All"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -179,7 +195,11 @@ def single_coarse_large_sample_with_repeats():
     """Generate a large sample with single stratification (no stratification)."""
     # Define stratification
     strat = Stratification(
-        name="general", n_strata=1, labels=["All"], ref_age_dist=df_age_dist.P.values
+        name="general",
+        n_strata=1,
+        labels=["All"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -220,7 +240,11 @@ def single_large_sample_with_repeats():
     """Generate a large sample with single stratification (no stratification)."""
     # Define stratification
     strat = Stratification(
-        name="general", n_strata=1, labels=["All"], ref_age_dist=df_age_dist.P.values
+        name="general",
+        n_strata=1,
+        labels=["All"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -252,7 +276,12 @@ def partial_large_sample():
 
     # Define stratification
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -291,7 +320,12 @@ def partial_coarse_large_sample():
 
     # Define stratification
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -337,7 +371,12 @@ def partial_small_sample():
 
     # Define stratification
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -376,7 +415,12 @@ def partial_coarse_small_sample():
 
     # Define stratification
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -421,13 +465,19 @@ def partial_multi_strat_large_sample():
 
     # Define stratifications
     strat_sex = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
     strat_ses = Stratification(
         name="ses",
         n_strata=2,
         labels=["Low", "High"],
         ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -470,13 +520,19 @@ def partial_coarse_multi_strat_large_sample():
 
     # Define stratifications
     strat_sex = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
     strat_ses = Stratification(
         name="ses",
         n_strata=2,
         labels=["Low", "High"],
         ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -524,7 +580,12 @@ def full_large_sample():
 
     # Define stratification
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -565,7 +626,12 @@ def full_coarse_large_sample():
 
     # Define stratification
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -613,7 +679,12 @@ def full_small_sample():
 
     # Define stratification
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -653,13 +724,19 @@ def full_multi_strat_large_sample():
 
     # Define stratifications
     strat_sex = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
     strat_ses = Stratification(
         name="ses",
         n_strata=2,
         labels=["Low", "High"],
         ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population
@@ -716,7 +793,12 @@ def partial_coarse_coarse_large_sample():
     """Generate a large sample with partial stratification, coarse ages for both participant and contact."""
 
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     popcon = Population(strat)
@@ -757,7 +839,12 @@ def full_coarse_coarse_large_sample():
     """Generate a large sample with full stratification, coarse ages for both participant and contact."""
 
     strat = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     popcon = Population(strat)
@@ -807,13 +894,19 @@ def full_coarse_multi_strat_large_sample():
 
     # Define stratifications
     strat_sex = Stratification(
-        name="sex", n_strata=2, labels=["M", "F"], ref_age_dist=df_age_dist.P.values
+        name="sex",
+        n_strata=2,
+        labels=["M",
+        "F"],
+        ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
     strat_ses = Stratification(
         name="ses",
         n_strata=2,
         labels=["Low", "High"],
         ref_age_dist=df_age_dist.P.values,
+        seed=42,
     )
 
     # Construct population

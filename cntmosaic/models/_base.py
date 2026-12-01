@@ -268,25 +268,35 @@ class ContactModel(ABC):
         except Exception as e:
             raise RuntimeError(f"SVI inference failed: {e}") from e
 
+    def _check_replicable(self) -> None:
+        """Raise if the likelihood has no sampler for replicated ``"obs"``."""
+        likelihood = getattr(self, "likelihood", None)
+        if likelihood in ("quasipoisson", "quasinegbin"):
+            raise ValueError(
+                f"Replicated data is not available for the '{likelihood}' "
+                "likelihood, which has no sampler."
+            )
+
     def posterior_predictive_mcmc(
         self,
         prng_key: PRNGKey,
-        num_samples: int = 5_000,
+        num_samples: Optional[int] = None,
         return_sites: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Generate posterior predictive samples from MCMC results.
 
         The observed counts are not passed to the model, so the ``"obs"`` site
-        holds replicated data drawn from the likelihood.
+        holds replicated data drawn from the likelihood. Not available for
+        quasi-likelihoods, which have no sampler.
 
         Parameters
         ----------
         prng_key : jax.random.PRNGKey
             Random number generator key.
-        num_samples : int, default=5_000
-            Number of posterior predictive samples to draw. If smaller than the
-            number of stored MCMC draws, the draws are thinned evenly.
+        num_samples : int, optional
+            Number of posterior predictive samples to draw. ``None`` uses every
+            stored MCMC draw; a smaller number thins the draws evenly.
         return_sites : list of str, optional
             Sites to return (e.g. ``["obs", "mu"]``). ``None`` returns the
             sampled and deterministic sites.
@@ -300,6 +310,7 @@ class ContactModel(ABC):
             raise AttributeError(
                 "MCMC inference has not been run. Call run_inference_mcmc() first."
             )
+        self._check_replicable()
         return self._get_backend().posterior_predictive_mcmc(
             prng_key,
             self.model,
@@ -350,12 +361,7 @@ class ContactModel(ABC):
             )
         _guide = guide if guide is not None else self._guide
         if replicate:
-            likelihood = getattr(self, "likelihood", None)
-            if likelihood in ("quasipoisson", "quasinegbin"):
-                raise ValueError(
-                    f"replicate=True is not available for the '{likelihood}' "
-                    "likelihood, which has no sampler."
-                )
+            self._check_replicable()
             return self._get_backend().posterior_predictive_svi(
                 prng_key,
                 self.model,

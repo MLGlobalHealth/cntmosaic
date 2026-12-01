@@ -29,7 +29,6 @@ class Prem2NumPyroMixin:
 
         from .distributions import IGMRF2D, Gumbel2
 
-        y = self.Y if y is None else y
         log_N = jnp.log(self.N)
 
         if self.K_part == 1 and self.K_cnt == 1:

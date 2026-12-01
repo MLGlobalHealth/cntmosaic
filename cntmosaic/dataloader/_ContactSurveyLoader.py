@@ -119,7 +119,7 @@ class ContactSurveyLoader:
         self.min_age: int = min_age
         self.max_age: int = max_age
         self.participants = filter_participant_ages(
-            self.participants, self.col_map, min_age, max_age
+            self.participants, self.col_map, min_age
         )
 
     @property
@@ -140,7 +140,14 @@ class ContactSurveyLoader:
         )
         df_y = build_contact_counts(self.data, self.col_map)
         return build_observation_grid(
-            self.data, self.col_map, self.min_age, self.max_age, df_n, df_y, df_V
+            self.data,
+            self.col_map,
+            self.min_age,
+            self.max_age,
+            df_n,
+            df_y,
+            df_V,
+            participants=self.participants,
         )
 
     def load(self) -> ModelData:

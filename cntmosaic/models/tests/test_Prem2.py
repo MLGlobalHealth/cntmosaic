@@ -166,6 +166,9 @@ class TestEmptyAgeGroups:
 
     def test_partial_small_raises(self, partial_small_sample):
         part_data, cnt_data, _pop_data = partial_small_sample
+        # Empty one (sex, age group) cell on purpose rather than by chance
+        df = part_data.data
+        part_data.data = df[~((df["part_sex"] == "F") & df["part_age"].between(70, 74))]
         with pytest.raises(ValueError):
             Prem2(part_data, cnt_data, AGE_BINS)
 
