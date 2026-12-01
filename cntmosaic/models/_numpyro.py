@@ -74,6 +74,8 @@ def posterior_predictive_mcmc(
 ) -> dict[str, jax.Array]:
     samples = mcmc.get_samples()
     if num_samples is not None:
+        if num_samples < 1:
+            raise ValueError(f"num_samples must be positive, got {num_samples}.")
         n_total = next(iter(samples.values())).shape[0]
         if num_samples < n_total:
             idx = jax.numpy.linspace(0, n_total - 1, num_samples).astype(int)

@@ -26,7 +26,9 @@
 
 - **`ContactSurveyLoader` now counts respondents who report no contacts.** Before, N and the ambiguous-contact totals came from the inner merge of the contact and participant tables, which drops every respondent with no contact rows. N was then too small, so contact intensities were overestimated by a factor of N(all) / N(with contacts). In COVIMOD that factor is 2.5–3.5, since 56–71% of responses report no non-household contacts. N and z now come from the participant table (same minimum-age filter); y still comes from the contacts. Ages whose respondents all report zero contacts are now kept as cells with y = 0. **Fits made with earlier versions need re-running.**
 - **Ambiguous-contact offset V now uses the total number of contacts.** In V = 1 − z/(z + y), y was summed after de-duplicating the contact table by participant. Each contact row has y = 1, so y counted respondents with contacts instead of contacts, and V came out too small wherever there were ambiguous (group) contacts. **Fits with group contacts (e.g. BICS) need re-running.**
-- `posterior_predictive_mcmc(num_samples=...)` now thins the stored draws evenly to `num_samples`. Before, `num_samples` was passed on to the model as a keyword argument.
+- `posterior_predictive_mcmc(num_samples=...)` now thins the stored draws evenly to `num_samples`. Before, `num_samples` was passed on to the model as a keyword argument. The default is now `None`, which uses every stored draw. Quasi-likelihoods now raise `ValueError` instead of an error from inside NumPyro.
+- Prem2 posterior predictive draws (`posterior_predictive_mcmc`, `posterior_predictive_svi(replicate=True)`) now sample `"obs"`. Before, `Prem2.model()` fell back to the stored data when `y` was `None`, so `"obs"` always equalled the data.
+- `ContactSurveyLoader` keeps stratum levels (e.g. a survey wave) whose respondents all report no contacts.
 
 ### Changed
 

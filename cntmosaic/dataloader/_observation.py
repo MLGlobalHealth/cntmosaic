@@ -140,6 +140,7 @@ def build_observation_grid(
     df_n: pd.DataFrame,
     df_y: pd.DataFrame,
     df_V: pd.DataFrame,
+    participants: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
     """
     Build the full Cartesian observation grid by merging participant counts,
@@ -155,8 +156,17 @@ def build_observation_grid(
         Aligned age range bounds.
     df_n, df_y, df_V : pd.DataFrame
         Pre-computed participant counts, contact counts, and offsets.
+    participants : pd.DataFrame, optional
+        Participant table. Its stratum levels are added to the grid, so a
+        level whose respondents all report no contacts is kept.
     """
-    unique_coords = {var: data[var].unique() for var in col_spec.strat_vars_y}
+
+    def _levels(var):
+        if participants is not None and var in participants.columns:
+            return pd.concat([data[var], participants[var]]).unique()
+        return data[var].unique()
+
+    unique_coords = {var: _levels(var) for var in col_spec.strat_vars_y}
     if col_spec.part_age_grp:
         unique_coords[col_spec.part_age] = data[col_spec.part_age_grp].cat.categories
     else:
@@ -235,16 +245,15 @@ def construct_log_P(pop_df: pd.DataFrame, col_spec: ColumnSpec) -> NDArray:
 
 
 def filter_participant_ages(
-    participants: pd.DataFrame, col_spec: ColumnSpec, min_age: int, max_age: int
+    participants: pd.DataFrame, col_spec: ColumnSpec, min_age: int
 ) -> pd.DataFrame:
-    """Keep participants whose age lies in [min_age, max_age]."""
+    """Keep participants aged at least ``min_age``, as :func:`align_age_range`
+    does for the contact table. Ages above the maximum are dropped for both
+    tables when :func:`build_observation_grid` builds the grid."""
     age = participants[col_spec.part_age]
     if col_spec.part_age_grp:
-        left = age.apply(lambda iv: iv.left).astype(float)
-        mask = left >= min_age
-    else:
-        mask = (age >= min_age) & (age <= max_age)
-    return participants[mask].copy()
+        age = age.apply(lambda iv: iv.left).astype(float)
+    return participants[age >= min_age].copy()
 
 
 def align_age_range(
