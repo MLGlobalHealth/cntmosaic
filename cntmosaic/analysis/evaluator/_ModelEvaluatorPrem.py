@@ -355,12 +355,12 @@ class ModelEvaluatorPrem(BaseModelEvaluator):
                     if isinstance(self.cint_true, dict)
                     else self.cint_true
                 )
-                y_est = summary["All->All"][1]  # median
-                y_low = summary["All->All"][0]  # lower bound
-                y_high = summary["All->All"][2]  # upper bound
+                y_est = summary["All->All"].central  # median
+                y_low = summary["All->All"].lower  # lower bound
+                y_high = summary["All->All"].upper  # upper bound
 
                 rmse, mae, mape, int_score, coverage = compute_metrics(
-                    y_true, y_est, y_low, y_high
+                    y_true, y_est, y_low, y_high, alpha=alpha
                 )
 
                 metrics_df = pd.DataFrame(
@@ -381,15 +381,9 @@ class ModelEvaluatorPrem(BaseModelEvaluator):
                     alpha=alpha, return_depixilated=True
                 )
 
-                # Convert summary_dict format to match aggregate_metrics expected format
-                # summary_dict: {label: NDArray(3, A, A)} -> {label: (lower, median, upper)}
-                formatted_dict = {}
-                for label, quantiles in summary_dict.items():
-                    formatted_dict[label] = (
-                        quantiles  # Already in correct format (3, A, A)
-                    )
-
-                metrics_df = aggregate_metrics(self.cint_true, formatted_dict)
+                # {label: ContactSummary} -> {label: (lower, median, upper) array}
+                summary_arrays = {k: v.to_array() for k, v in summary_dict.items()}
+                metrics_df = aggregate_metrics(self.cint_true, summary_arrays, alpha=alpha)
 
             self._metrics_cache[cache_key] = metrics_df
 
@@ -442,12 +436,12 @@ class ModelEvaluatorPrem(BaseModelEvaluator):
                     alpha=alpha, return_depixilated=True
                 )
                 y_true = self.mcint_true
-                y_est = summary["All->All"][1]  # median
-                y_low = summary["All->All"][0]  # lower bound
-                y_high = summary["All->All"][2]  # upper bound
+                y_est = summary["All->All"].central  # median
+                y_low = summary["All->All"].lower  # lower bound
+                y_high = summary["All->All"].upper  # upper bound
 
                 rmse, mae, mape, int_score, coverage = compute_metrics(
-                    y_true, y_est, y_low, y_high
+                    y_true, y_est, y_low, y_high, alpha=alpha
                 )
 
                 metrics_df = pd.DataFrame(
@@ -467,7 +461,8 @@ class ModelEvaluatorPrem(BaseModelEvaluator):
                 summary_dict = self.summariser.summarise_mcint(
                     alpha=alpha, return_depixilated=True
                 )
-                metrics_df = aggregate_metrics(self.mcint_true, summary_dict)
+                summary_arrays = {k: v.to_array() for k, v in summary_dict.items()}
+                metrics_df = aggregate_metrics(self.mcint_true, summary_arrays, alpha=alpha)
 
             self._metrics_cache[cache_key] = metrics_df
 
