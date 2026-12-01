@@ -52,3 +52,18 @@ class TestNumPyroInference:
         samples = model._mcmc_result.get_samples()
         assert "baseline" in samples
         assert samples["baseline"].shape[0] == 10
+
+
+def test_svi_replicate_records_mu(single_coarse_large_sample):
+    import numpy as np
+
+    part_data, cnt_data, pop_data = single_coarse_large_sample
+    dataloader = ContactSurveyLoader.from_containers(part_data, cnt_data, pop_data)
+    model = AgeMixFC(dataloader, {"rate": PSpline2D(prior_type="global", M=5)}, likelihood="negbin")
+    model.run_inference_svi(PRNGKey(0), AutoNormal(model.model), num_steps=50, peak_lr=0.01)
+
+    out = model.posterior_predictive_svi(
+        PRNGKey(1), num_samples=3, replicate=True, return_sites=["obs", "mu"]
+    )
+    assert out["mu"].shape == (3, len(model.y))
+    assert not np.array_equal(np.asarray(out["obs"][0]), np.asarray(model.y))

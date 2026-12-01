@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `posterior_predictive_svi(replicate=True)` draws replicated data for posterior predictive checks. The observed counts are withheld, so `"obs"` is sampled from the likelihood. The default (`replicate=False`) still conditions on the data, so `"obs"` equals `y`. Quasi-likelihoods raise `ValueError`, because they have no sampler.
+- `return_sites` argument on `posterior_predictive_svi` and `posterior_predictive_mcmc`, to return only some sites (e.g. `["obs", "mu"]`).
+- Every AgeMix and GenMix model (FC, CC, FF) records the expected count per cell as the deterministic site `"mu"`. Before, only AgeMixFF did.
+
+### Fixed
+
+- **`ContactSurveyLoader` now counts respondents who report no contacts.** Before, N and the ambiguous-contact totals came from the inner merge of the contact and participant tables, which drops every respondent with no contact rows. N was then too small, so contact intensities were overestimated by a factor of N(all) / N(with contacts). In COVIMOD that factor is 2.5–3.5, since 56–71% of responses report no non-household contacts. N and z now come from the participant table (same minimum-age filter); y still comes from the contacts. Ages whose respondents all report zero contacts are now kept as cells with y = 0. **Fits made with earlier versions need re-running.**
+- **Ambiguous-contact offset V now uses the total number of contacts.** In V = 1 − z/(z + y), y was summed after de-duplicating the contact table by participant. Each contact row has y = 1, so y counted respondents with contacts instead of contacts, and V came out too small wherever there were ambiguous (group) contacts. **Fits with group contacts (e.g. BICS) need re-running.**
+- `posterior_predictive_mcmc(num_samples=...)` now thins the stored draws evenly to `num_samples`. Before, `num_samples` was passed on to the model as a keyword argument.
+### Changed
+
+- **`MatrixSampler.generate_partial` now sums the full matrices.** `generate_partial` and `generate_partial_from_df` return $m^{s,.}_{a,b} = \sum_t m^{s,t}_{a,b}$, where $m^{s,t}$ are the matrices that `generate_full` gives with the same seed and `assortativity=0`. Before, each stratum got its own independent deviation, so the partial and full matrices did not describe the same population. Signatures are unchanged, but seeded outputs differ from earlier versions.
+- **`Population` derives totals and shares from the rounded sizes.** `Population.ref_age_dist` is now $\sum_s P^s_a$, and `Population.Q` is `P / ref_age_dist`. Before, `ref_age_dist` was the unrounded input and, for several stratifications, `Q` was the product of the per-variable shares, so `Q * ref_age_dist` did not equal `P`. With this change, $\sum_s P^s_a m^{s,.}_{a,b} = P_a \widetilde{m}_{a,b}$ holds exactly. Ages where every stratum rounds to zero now raise `ValueError`.
+
 ## 0.6.0
 
 ### Added
@@ -73,6 +91,7 @@ The tutorial figure helpers `save_tutorial_figure()`, `list_tutorial_figures()`,
 
 ### Changed
 
+- **`PSpline2D` defaults: `order=2`, `tau_shape=1.0`, `tau_rate=1.0`** (were `order=1`, `tau_shape=2.0`, `tau_rate=0.01`). The second-order difference penalty matches the documented model. The precision prior Gamma(1, 1) (mean 1) replaces Gamma(2, 0.01) (mean 200), which smoothed strongly: in simulations with sharp structural features (school-age and working-age boundaries) the weaker prior, together with boundary knots close to the age range (the default `bound_ext=0.05`), raised 95% coverage of the contact intensities by about 4 points without changing accuracy. **Fits that rely on the defaults change**, including the default priors of `AgeMixFC` and `GenMixFC`; pass `order=1, tau_shape=2.0, tau_rate=0.01` to reproduce earlier results.
 - **Participants whose age lies outside `age_group_specs` are dropped**, with one warning giving the count. Previously they were left in the data with a missing age group: excluded from the point estimate, but drawn by the bootstrap, where they made every replicate fail ("insufficient sample sizes").
 - **`SocialMix` no longer modifies the containers you pass in.** It works on copies, and always re-bins single-year ages, so refitting the same `ParticipantData` with different age groups now gives correct results.
 - **The bootstrap no longer silently drops replicates on unexpected errors.** Only degenerate resamples (`ValueError`, `ZeroDivisionError`, `FloatingPointError`) count as failed iterations; any other error is raised.

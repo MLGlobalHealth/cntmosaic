@@ -513,3 +513,32 @@ class TestSummarizerIntegration:
         sum_mcint_pix = summariser.summarise_mcint(return_depixilated=False)
         for label in sum_mcint_pix:
             _assert_summary_shape(sum_mcint_pix[label], (16,))
+
+
+class TestRandomEffectsMeanOne:
+    """Participant effects must have E[exp(sigma_re)] = 1, so that
+    exp(log_cint), which the summariser reports, is the population-average
+    intensity rather than one shifted by an unreported factor."""
+
+    @pytest.mark.parametrize("sample", ["single_small_sample", "full_large_sample"])
+    def test_prior_mean_of_exp_effects_is_one(self, sample, request):
+        from numpyro.handlers import condition, seed, trace
+        from numpyro.infer import Predictive
+
+        part_data, cnt_data, _ = request.getfixturevalue(sample)
+        model = Prem(part_data, cnt_data, AgeBins(0, 80, 5), random_effects=True)
+
+        with seed(rng_seed=0):
+            sites = trace(model.model).get_trace(y=model.y)
+        assert "sigma_re" in sites
+        assert "mu_re" not in sites, "a free random-effect mean is confounded with beta0"
+
+        tau_re = 0.8
+        draws = Predictive(
+            condition(model.model, {"tau_re": tau_re}),
+            num_samples=200,
+            return_sites=["sigma_re"],
+        )(PRNGKey(1), y=model.y)["sigma_re"]
+        mean_exp = float(np.exp(np.asarray(draws)).mean())
+        # Monte Carlo sd of the mean is about 0.01 here
+        assert abs(mean_exp - 1.0) < 0.05, mean_exp

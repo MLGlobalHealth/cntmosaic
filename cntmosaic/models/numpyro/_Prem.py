@@ -9,6 +9,28 @@ from jax.typing import ArrayLike
 class PremNumPyroMixin:
     """Carries the NumPyro ``model()`` for Prem."""
 
+    def _participant_effects(self):
+        """Participant-level random effects on the log scale.
+
+        One effect per participant, shared by all of their observations
+        (which may span several stratum pairs):
+        ``sigma_re ~ Normal(-tau_re**2 / 2, tau_re)``, so that
+        ``E[exp(sigma_re)] = 1``. ``exp(log_cint)`` is then the
+        population-average contact intensity, which is what the summariser
+        reports. A free mean would be confounded with the intercepts ``beta0``
+        and shift ``exp(log_cint)`` by the unreported factor
+        ``E[exp(sigma_re)]``.
+        """
+        import numpyro
+        from numpyro import distributions as dist
+        from numpyro.handlers import plate
+
+        tau_re = numpyro.sample("tau_re", dist.HalfNormal(1.0))
+        with plate("random_effects", self.N):
+            return numpyro.sample(
+                "sigma_re", dist.Normal(-0.5 * tau_re**2, tau_re)
+            )
+
     def model(self, y: Optional[ArrayLike] = None) -> None:
         import numpyro
         from numpyro import distributions as dist
@@ -33,10 +55,7 @@ class PremNumPyroMixin:
             log_cint = numpyro.deterministic("log_cint", beta0 + beta_cd)
 
             if self.random_effects:
-                mu_re = numpyro.sample("mu_re", dist.Normal(0.0, 1.0))
-                tau_re = numpyro.sample("tau_re", dist.HalfNormal(1.0))
-                with plate("random_effects", self.N):
-                    sigma_re = numpyro.sample("sigma_re", dist.Normal(mu_re, tau_re))
+                sigma_re = self._participant_effects()
                 log_lambda = log_cint[self.cix, self.dix] + sigma_re[self.iix]
             else:
                 log_lambda = log_cint[self.cix, self.dix]
@@ -62,16 +81,7 @@ class PremNumPyroMixin:
             )
 
             if self.random_effects:
-                # Participant-level random effects, as in the unstratified
-                # model: one effect per participant, shared by all of their
-                # observations (which may span several stratum pairs), with
-                # common hyperparameters. (Hyperparameters per stratum pair
-                # were indexed per observation, not per participant, and are
-                # confounded with beta0 in any case.)
-                mu_re = numpyro.sample("mu_re", dist.Normal(0.0, 1.0))
-                tau_re = numpyro.sample("tau_re", dist.HalfNormal(1.0))
-                with plate("random_effects", self.N):
-                    sigma_re = numpyro.sample("sigma_re", dist.Normal(mu_re, tau_re))
+                sigma_re = self._participant_effects()
                 log_lambda = log_cint[self.six, self.cix, self.dix] + sigma_re[self.iix]
             else:
                 log_lambda = log_cint[self.six, self.cix, self.dix]

@@ -519,13 +519,16 @@ class TestPosteriorPredictive:
         )
 
         # Generate posterior predictive samples
-        # Note: posterior_predictive_mcmc uses all MCMC samples by default
+        # num_samples smaller than the stored draws thins them evenly
         pred_key = PRNGKey(123)
         pred_samples = model.posterior_predictive_mcmc(pred_key, num_samples=10)
 
         assert "obs" in pred_samples
-        # Returns one prediction per MCMC sample
-        assert pred_samples["obs"].shape[0] == num_mcmc_samples
+        assert pred_samples["obs"].shape[0] == 10
+
+        # num_samples at or above the stored draws returns every draw
+        pred_all = model.posterior_predictive_mcmc(pred_key, num_samples=50)
+        assert pred_all["obs"].shape[0] == num_mcmc_samples
 
     def test_posterior_predictive_mcmc_without_inference(self, mock_brc_model):
         """Test that posterior predictive fails without prior MCMC."""

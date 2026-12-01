@@ -69,7 +69,7 @@ class GenMixFCNumPyroMixin:
 
         repeat_effect = self.hill.sample()[rid] if hasattr(self, "rid") else 0.0
 
-        mu = jnp.exp(log_cint + log_N + log_V + repeat_effect)
+        mu = numpyro.deterministic("mu", jnp.exp(log_cint + log_N + log_V + repeat_effect))
 
         if self.likelihood == "poisson":
             with plate("data", len_y):
