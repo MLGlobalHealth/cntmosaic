@@ -44,8 +44,9 @@ def preprocess_contact_data(
     strat_var_cols : List[str]
         Stratification variable column names (already normalised to a list).
     cnt_col : str
-        Column name for contact counts/indicators.  If absent from df_cnt a
-        column of ones is added under this name.
+        Column name for contact counts/indicators.  If present in df_cnt its
+        values are kept (rows with a missing count are dropped like other
+        required columns); if absent a column of ones is added under this name.
 
     Returns
     -------
@@ -63,6 +64,9 @@ def preprocess_contact_data(
     required_cols = _check_columns(
         df_cnt, id_col, age_col, age_min_col, age_max_col, age_grp_col, strat_var_cols
     )
+    # Keep a user-supplied count column; one is created only when absent.
+    if cnt_col in df_cnt.columns:
+        required_cols.append(cnt_col)
     return _preprocess(
         df_cnt,
         id_col,

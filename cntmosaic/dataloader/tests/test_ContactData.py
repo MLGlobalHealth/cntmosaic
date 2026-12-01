@@ -79,6 +79,25 @@ class TestCoreContracts:
         assert "y" in cnt_data.data.columns
         assert (cnt_data.data["y"] == 1).all()
 
+    def test_count_column_kept(self):
+        """An existing count column is kept as-is, not overwritten with ones."""
+        df = pd.DataFrame({"id": [1, 2, 3], "age_raw": [25, 34, 45], "y": [3, 0, 7]})
+        cnt_data = ContactData(data=df, id_col="id", age_col="age_raw")
+        assert cnt_data.data["y"].tolist() == [3, 0, 7]
+
+    def test_custom_count_column_kept(self):
+        """A count column under a custom name is kept as-is."""
+        df = pd.DataFrame({"id": [1, 2], "age_raw": [25, 34], "n_cnt": [2, 5]})
+        cnt_data = ContactData(data=df, id_col="id", age_col="age_raw", cnt_col="n_cnt")
+        assert cnt_data.data["n_cnt"].tolist() == [2, 5]
+
+    def test_missing_count_dropped_with_warning(self):
+        """Rows with a missing count are dropped like other required columns."""
+        df = pd.DataFrame({"id": [1, 2, 3], "age_raw": [25, 34, 45], "y": [3, np.nan, 7]})
+        with pytest.warns(UserWarning, match="Dropped 1 contact record"):
+            cnt_data = ContactData(data=df, id_col="id", age_col="age_raw")
+        assert cnt_data.data["y"].tolist() == [3, 7]
+
     def test_categorical_conversion(self):
         """Object-type stratification columns are converted to categorical dtype."""
         df = pd.DataFrame(
@@ -158,6 +177,18 @@ class TestInputValidation:
         """Neither age_col, age_grp_col, nor age_min/max raises ValueError."""
         with pytest.raises(ValueError, match="Must specify exactly one"):
             ContactData(data=df_cnt_one_year, id_col="id")
+
+    def test_negative_count_raises(self):
+        """Negative contact counts raise ValueError."""
+        df = pd.DataFrame({"id": [1, 2], "age_raw": [25, 34], "y": [2, -1]})
+        with pytest.raises(ValueError, match="contains negative values"):
+            ContactData(data=df, id_col="id", age_col="age_raw")
+
+    def test_non_numeric_count_raises(self):
+        """Non-numeric contact counts raise ValueError."""
+        df = pd.DataFrame({"id": [1, 2], "age_raw": [25, 34], "y": ["a", "b"]})
+        with pytest.raises(ValueError, match="must contain numeric values"):
+            ContactData(data=df, id_col="id", age_col="age_raw")
 
     def test_both_age_specifications(self):
         """Both age_col and age_grp_col raises ValueError."""

@@ -863,6 +863,32 @@ class TestAuxColsBayesianPath:
         np.testing.assert_allclose(with_aux.log_N, plain.log_N)
 
 
+class TestContactCounts:
+    """A contact count column is used as-is, not replaced by ones."""
+
+    def test_counts_match_one_row_per_contact(self, data_single):
+        """Count-format contacts give the same model data as one row per contact."""
+        df_part, df_cnt, df_pop = data_single
+        assert (df_cnt["y"] > 1).any()
+        df_long = (
+            df_cnt.loc[df_cnt.index.repeat(df_cnt["y"])]
+            .drop(columns="y")
+            .reset_index(drop=True)
+        )
+
+        def load(df):
+            return ContactSurveyLoader.from_containers(
+                ParticipantData(data=df_part, id_col="id", age_col="age"),
+                ContactData(data=df, id_col="id", age_col="cnt_age"),
+                PopulationData(data=df_pop, age_col="age", size_col="P"),
+            ).load()
+
+        counts, long = load(df_cnt), load(df_long)
+        assert counts.y.sum() == df_cnt["y"].sum()
+        np.testing.assert_array_equal(counts.y, long.y)
+        np.testing.assert_array_equal(counts.log_N, long.log_N)
+        np.testing.assert_array_equal(counts.aid, long.aid)
+        np.testing.assert_array_equal(counts.bid, long.bid)
 class TestZeroContactRespondents:
     """Respondents who report no contacts must still count towards N."""
 
@@ -885,7 +911,9 @@ class TestZeroContactRespondents:
         in_range = df_part["age"].between(loader.min_age, loader.max_age)
 
         assert n_cells["N"].sum() == in_range.sum()
-        assert df_full["y"].sum() == df_cnt["id"].isin(df_part.loc[in_range, "id"]).sum()
+        # Rows hold contact counts, so sum y rather than counting rows
+        reported = df_cnt["id"].isin(df_part.loc[in_range, "id"])
+        assert df_full["y"].sum() == df_cnt.loc[reported, "y"].sum()
 
     def test_age_with_only_silent_respondents_is_kept(self, data_single):
         df_part, df_cnt, df_pop = data_single
@@ -901,7 +929,7 @@ class TestZeroContactRespondents:
 
 
 def test_ambiguous_contact_offset_uses_total_contacts(data_single):
-    """V = 1 - z / (z + y) with y the total number of reported contacts."""
+    """V = 1 - z / (z + y) with y the total number of reported contacts (sum of the counts)."""
     df_part, df_cnt, df_pop = data_single
     df_part = df_part.copy()
     rng = np.random.default_rng(0)
@@ -918,7 +946,7 @@ def test_ambiguous_contact_offset_uses_total_contacts(data_single):
     in_range = df_part["age"].between(loader.min_age, loader.max_age)
     part = df_part[in_range]
     z = part.groupby("age")["z"].sum()
-    y = df_cnt[df_cnt["id"].isin(part["id"])].merge(part[["id", "age"]], on="id").groupby("age").size()
+    y = df_cnt[df_cnt["id"].isin(part["id"])].merge(part[["id", "age"]], on="id").groupby("age")["y"].sum()
     y = y.reindex(z.index, fill_value=0)
     expected = 1 - z / (z + y)
     expected = expected.where(expected != 0, 1.0 / (z + 1.0)).fillna(1.0)
