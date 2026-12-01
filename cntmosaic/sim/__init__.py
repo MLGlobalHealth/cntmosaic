@@ -1,4 +1,5 @@
 from ._ContactSampler import ContactSampler
+from ._FullStratifier import FullStratifier
 from ._MatrixSampler import MatrixSampler
 from ._ParticipantSampler import ParticipantSampler
 from ._Population import Population
@@ -12,4 +13,5 @@ __all__ = [
     "ParticipantSampler",
     "MatrixSampler",
     "ContactSampler",
+    "FullStratifier",
 ]

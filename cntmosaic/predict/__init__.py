@@ -1,4 +1,10 @@
 from ._Predictor import Predictor
+from ._assortativity import (
+    AssortativityMeasures,
+    assortativity_measures,
+    quasi_independence_tables,
+)
+from ._ipf import IPF, IPFFactors, ipf_factors
 from ._polytope_sampler import (
     check_margins,
     diagonal_is_feasible,
@@ -18,11 +24,17 @@ from ._predict import (
 )
 
 __all__ = [
+    "AssortativityMeasures",
+    "IPF",
+    "IPFFactors",
     "Predictor",
+    "assortativity_measures",
     "check_margins",
     "counts_to_intensities",
     "diagonal_is_feasible",
     "feasible_mixing_bounds",
+    "ipf_factors",
+    "quasi_independence_tables",
     "rtruncated_beta",
     "rtruncated_dirichlet",
     "sample_eta",

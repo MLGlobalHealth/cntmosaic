@@ -33,6 +33,13 @@ ContactSampler
     :show-inheritance:
     :special-members: __init__
 
+FullStratifier
+^^^^^^^^^^^^^^
+
+.. autoclass:: cntmosaic.sim.FullStratifier
+    :members:
+    :special-members: __init__
+
 Supporting Classes
 ------------------
 
